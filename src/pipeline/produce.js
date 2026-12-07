@@ -1,0 +1,258 @@
+// Production: the AI "director" chooses material, dramaturgy, cuts, motion,
+// typography, caption, music and timing; then the renderer builds the assets.
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { aiJson, imageBlock, S } from '../ai/claude.js';
+import { brandBrief } from '../brand.js';
+import { db, newId, now, logActivity } from '../db.js';
+import { storage } from '../storage.js';
+import { tmpDir } from '../media/ingest.js';
+import { renderReel } from '../render/reel.js';
+import { renderCarousel } from '../render/carousel.js';
+import { learningsBrief } from './learn.js';
+import { storyMedia } from './stories.js';
+import { notify } from '../push.js';
+
+const DIRECTOR = () => `Du bist Creative Director, Cutterin und Motion Designerin des Little Creative Studio – des Social-Media-Teams von Lisa (lisa.be.kind). Du produzierst aus echtem Material Instagram-Beiträge, die sich anfühlen wie von einer sehr guten Editorin gemacht – nicht wie ein KI-Template.
+
+Handwerk:
+- Die ersten 1–2 Sekunden entscheiden: stärkstes Bild + Hook-Text, der ohne Kontext neugierig macht (Nicht-Follower!). Kein Logo-Intro, keine Begrüßung.
+- Dramaturgie: Einstieg → Aufbau/Spannung → Höhepunkt/Ergebnis → ruhiger Ausklang. Jede Einstellung hat eine Aufgabe.
+- Bewusste Schnitte: Rhythmus variieren (schnelle Details 0,6–1,2 s, ruhige Totalen 2–3,5 s). Schnitte auf Bewegung, Match-Cuts wo möglich. Harte Schnitte als Standard; weiche Übergänge nur, wo sie Bedeutung tragen (Zeitsprung, Stimmungswechsel).
+- Motion: Fotos bekommen dezente Kamerabewegung (push-in, pull-out, pan-left/right/up, static) passend zum Motiv; nicht jede Einstellung gleich.
+- Typografie sparsam: Hook am Anfang, danach höchstens wenige kurze Einblendungen, die echten Mehrwert geben (Ort, Schritt, Fakt). Kein Text auf jedem Clip.
+- Texte nur auf Basis des Materials und der Idee. KEINE erfundenen Erlebnisse, Gefühle, Zitate oder Fakten (Preise, Öffnungszeiten etc. nur wenn im Material sichtbar oder von Lisa genannt).
+- Caption: Hook-Zeile, dann 2–5 kurze Absätze mit echtem Mehrwert, natürlich und persönlich im Ton, ohne erfundene Erlebnisse; keine erzwungene Community-Frage; 3–6 spezifische Hashtags am Ende.
+- Musik: Instagram-Musik wird beim Posten in der App gewählt. Empfiehl Stimmung, Tempo (BPM), Genre und konkrete Suchbegriffe für die Instagram-Musiksuche; optional 2–3 Beispiel-Titel als Richtung.
+- Datenschutz: Verwende nur die angebotenen Medien (sie sind bereits geprüft). Keine erkennbaren Kinder.
+
+${brandBrief()}
+
+# Learnings des Teams (verbindlich berücksichtigen)
+${learningsBrief()}`;
+
+const TEXT = S.obj({
+  content: S.str('Text der Einblendung, leer wenn keine'),
+  style: S.enum(['hook', 'label', 'statement', 'none']),
+  position: S.enum(['top', 'center', 'bottom']),
+});
+const REEL_SCHEMA = S.obj({
+  title: S.str('Arbeitstitel'),
+  hook: S.str('Hook-Text (identisch mit Einblendung im ersten Segment)'),
+  kicker: S.str('sehr kurze Dachzeile, z. B. "DIY · 3D-Druck" oder Ort'),
+  concept: S.str('kurze Beschreibung der Dramaturgie'),
+  segments: S.arr(S.obj({
+    mediaRef: S.str('z. B. M3'),
+    start: S.num('Startsekunde im Video (0 bei Fotos)'),
+    duration: S.num('Länge in Sekunden (0.6–4)'),
+    motion: S.enum(['push-in', 'pull-out', 'pan-left', 'pan-right', 'pan-up', 'static']),
+    focusX: S.num('0–1'),
+    focusY: S.num('0–1'),
+    text: TEXT,
+    transition: S.enum(['cut', 'fade', 'dissolve', 'slide', 'zoom']),
+    purpose: S.str('Aufgabe dieser Einstellung in der Dramaturgie'),
+  })),
+  cover: S.obj({ mediaRef: S.str(), frameTime: S.num('Sekunde bei Video, sonst 0'), title: S.str('Cover-Titel, max. 6 Wörter'), subtitle: S.str('optional, sonst leer'), focusX: S.num(), focusY: S.num() }),
+  caption: S.str('vollständige Caption inkl. Hashtags am Ende'),
+  music: S.obj({ mood: S.str(), bpm: S.str(), genre: S.str(), searchTerms: S.arr(S.str()), examples: S.arr(S.str()), reason: S.str() }),
+  publish: S.obj({ date: S.str('YYYY-MM-DD'), time: S.str('HH:MM'), reason: S.str() }),
+  editorNotes: S.str('warum diese Schnitt- und Gestaltungsentscheidungen'),
+});
+const CAROUSEL_SCHEMA = S.obj({
+  title: S.str(),
+  hook: S.str('Hook (Headline auf Slide 1)'),
+  concept: S.str(),
+  slides: S.arr(S.obj({
+    layout: S.enum(['cover', 'photo', 'photo-caption', 'split', 'grid', 'text']),
+    mediaRefs: S.arr(S.str(), 'cover/photo/photo-caption: 1, split: 2, grid: 3–4, text: 0'),
+    kicker: S.str('kurze Dachzeile oder leer'),
+    headline: S.str('oder leer'),
+    body: S.str('kurzer Fließtext oder leer'),
+    tone: S.enum(['linen', 'raspberry']),
+    focusX: S.num(),
+    focusY: S.num(),
+    purpose: S.str(),
+  })),
+  caption: S.str('vollständige Caption inkl. Hashtags am Ende'),
+  music: S.obj({ mood: S.str(), bpm: S.str(), genre: S.str(), searchTerms: S.arr(S.str()), examples: S.arr(S.str()), reason: S.str() }),
+  publish: S.obj({ date: S.str('YYYY-MM-DD'), time: S.str('HH:MM'), reason: S.str() }),
+  editorNotes: S.str(),
+});
+
+function candidateMedia(idea, previous) {
+  const pool = idea.storyIds.flatMap((sid) => {
+    const s = db.get('stories', sid);
+    return s ? storyMedia(s) : [];
+  });
+  const preferred = new Set(previous?.mediaIds || []);
+  return pool
+    .filter((m) => m.status === 'analyzed')
+    .sort((a, b) => {
+      const score = (m) => (m.analysis?.contentPotential || 0) * 2 + (m.analysis?.quality || 0)
+        + (m.usedInPosts?.length ? -3 : 0) + (preferred.has(m.id) ? 5 : 0) + (m.kind === 'video' ? 1 : 0);
+      return score(b) - score(a);
+    })
+    .slice(0, 24);
+}
+
+async function directorCall(idea, media, post) {
+  const refs = new Map();
+  const content = [];
+  for (const [i, m] of media.entries()) {
+    const ref = `M${i + 1}`;
+    refs.set(ref, m);
+    content.push({ type: 'text', text: `${ref}: ${m.kind === 'video' ? `Video ${m.duration.toFixed(1)} s (Kontaktbogen, Zeitstempel oben links)` : `Foto ${m.width}×${m.height}`} · ${m.analysis.description}${m.analysis.videoMoments?.length ? ` · Momente: ${m.analysis.videoMoments.map((v) => `${v.t}s ${v.description} (${v.strength})`).join('; ')}` : ''} · Fokus ${m.analysis.focus?.x?.toFixed(2)},${m.analysis.focus?.y?.toFixed(2)}${m.usedInPosts?.length ? ' · schon verwendet' : ''}` });
+    content.push(imageBlock(await storage.get(m.analysisKey)));
+  }
+  const revision = post?.revisionRequest
+    ? `\n\n# ÜBERARBEITUNG (Version ${post.version + 1})\nLisas Feedback zur vorherigen Version: „${post.revisionRequest}“\nVorherige Version: ${JSON.stringify({ hook: post.hook, caption: post.caption, plan: post.plan }).slice(0, 6000)}\nSetze das Feedback präzise um; behalte, was nicht kritisiert wurde.`
+    : '';
+  const format = idea.format;
+  content.push({
+    type: 'text',
+    text: `# Auftrag
+Format: ${format === 'reel' ? 'Reel 9:16, 7–25 Sekunden, ohne Musikspur (Musik kommt in Instagram dazu)' : 'Carousel 4:5, 5–10 Slides'}
+Idee: ${idea.title} – ${idea.idea}
+Hook-Vorschlag aus dem Radar: ${idea.hook}
+Zielgruppe: ${idea.audience}
+Mehrwert: ${idea.value}
+Geplanter Termin: ${idea.plannedDate || idea.recommendedDate} ${idea.plannedTime || idea.recommendedTime || ''}${revision}
+
+Verwende nur die Medien M1–M${media.length}. ${format === 'reel' ? 'Bei Videos: start + duration müssen innerhalb der Videolänge liegen.' : ''}`,
+  });
+  const plan = await aiJson({
+    purpose: format === 'reel' ? 'produktion-reel' : 'produktion-carousel',
+    system: DIRECTOR(),
+    content,
+    schema: format === 'reel' ? REEL_SCHEMA : CAROUSEL_SCHEMA,
+    effort: 'high',
+  });
+  return { plan, refs };
+}
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(v) ? v : a));
+
+async function localFile(m, dir, cache) {
+  if (cache.has(m.id)) return cache.get(m.id);
+  const key = m.kind === 'video' ? m.originalKey : m.displayKey;
+  const f = await storage.toFile(key, path.join(dir, 'src', `${m.id}${path.extname(key)}`));
+  cache.set(m.id, f);
+  return f;
+}
+
+async function renderPlan(format, plan, refs, dir) {
+  const cache = new Map();
+  if (format === 'reel') {
+    const segments = [];
+    for (const s of plan.segments) {
+      const m = refs.get(s.mediaRef);
+      if (!m) continue;
+      const duration = clamp(s.duration, 0.6, 4.5);
+      const start = m.kind === 'video' ? clamp(s.start, 0, Math.max(0, m.duration - duration - 0.05)) : 0;
+      segments.push({
+        kind: m.kind, file: await localFile(m, dir, cache), mediaId: m.id,
+        start, duration: m.kind === 'video' ? Math.min(duration, m.duration - start) : duration,
+        motion: s.motion, focusX: s.focusX, focusY: s.focusY, transition: s.transition,
+        text: s.text?.content && s.text.style !== 'none' ? s.text : null,
+      });
+    }
+    if (!segments.length) throw new Error('Regieplan ohne gültige Segmente');
+    const cm = refs.get(plan.cover.mediaRef) || refs.get(plan.segments[0].mediaRef);
+    const out = await renderReel({
+      kicker: plan.kicker, segments,
+      cover: { kind: cm.kind, file: await localFile(cm, dir, cache), frameTime: plan.cover.frameTime, title: plan.cover.title, subtitle: plan.cover.subtitle, focusX: plan.cover.focusX, focusY: plan.cover.focusY },
+    }, dir);
+    return { ...out, mediaIds: [...new Set(segments.map((s) => s.mediaId))] };
+  }
+  const slides = [];
+  for (const s of plan.slides) {
+    const ms = (s.mediaRefs || []).map((r) => refs.get(r)).filter(Boolean);
+    if (s.layout !== 'text' && !ms.length) continue;
+    const files = [];
+    for (const m of ms) {
+      if (m.kind === 'video') {
+        const f = path.join(dir, `vf_${m.id}.jpg`);
+        await storage.toFile(m.displayKey, f);
+        files.push(f);
+      } else files.push(await localFile(m, dir, cache));
+    }
+    slides.push({ ...s, files, mediaIds: ms.map((m) => m.id) });
+  }
+  if (!slides.length) throw new Error('Regieplan ohne gültige Slides');
+  const out = await renderCarousel({ slides }, dir);
+  return { slides: out, mediaIds: [...new Set(slides.flatMap((s) => s.mediaIds))] };
+}
+
+/** Produce (or revise) a post for an idea. */
+export async function produce(ideaId, { postId } = {}) {
+  const idea = db.get('ideas', ideaId);
+  if (!idea) throw new Error('Idee nicht gefunden');
+  let post = postId ? db.get('posts', postId) : null;
+  if (!post) {
+    post = db.put('posts', { id: newId('p_'), ideaId, title: idea.title, format: idea.format, status: 'in_making', step: 'Material auswählen', version: 0, feedback: [] });
+    db.patch('ideas', ideaId, { status: 'producing', postId: post.id });
+  } else {
+    db.patch('posts', post.id, { status: 'in_making', step: 'Überarbeitung' });
+  }
+  await db.flush();
+
+  const dir = await tmpDir('lcs-prod-');
+  try {
+    const media = candidateMedia(idea, post);
+    if (media.length < (idea.format === 'reel' ? 3 : 2)) throw new Error('Zu wenig freigegebenes Material für dieses Format');
+    db.patch('posts', post.id, { step: 'Regie & Schnittplan' });
+    const { plan, refs } = await directorCall(idea, media, post);
+
+    db.patch('posts', post.id, { step: idea.format === 'reel' ? 'Rendering Reel' : 'Rendering Slides' });
+    await db.flush();
+    const out = await renderPlan(idea.format, plan, refs, dir);
+
+    const version = (post.version || 0) + 1;
+    const prefix = `posts/${post.id}/v${version}`;
+    const assets = {};
+    if (idea.format === 'reel') {
+      assets.videoKey = await storage.put(`${prefix}/reel.mp4`, out.video, 'video/mp4');
+      assets.coverKey = await storage.put(`${prefix}/cover.jpg`, out.cover, 'image/jpeg');
+      assets.duration = out.duration;
+    } else {
+      assets.slideKeys = [];
+      for (const [i, f] of out.slides.entries()) assets.slideKeys.push(await storage.put(`${prefix}/slide${String(i + 1).padStart(2, '0')}.jpg`, f, 'image/jpeg'));
+      assets.coverKey = assets.slideKeys[0];
+    }
+    const hashtags = (plan.caption.match(/#[\p{L}\p{N}_]+/gu) || []);
+    const updated = db.patch('posts', post.id, {
+      status: 'ready', step: null, version, title: plan.title, hook: plan.hook, concept: plan.concept,
+      caption: plan.caption, hashtags, music: plan.music, publish: plan.publish, editorNotes: plan.editorNotes,
+      plan, assets, mediaIds: out.mediaIds, revisionRequest: null, producedAt: now(), error: null,
+      history: [...(post.history || []), ...(post.assets ? [{ version: post.version, assets: post.assets, caption: post.caption, at: post.producedAt }] : [])],
+    });
+    db.patch('ideas', ideaId, { status: 'ready' });
+    logActivity('ready', `Fertig zur Freigabe: ${plan.title} (${idea.format === 'reel' ? 'Reel' : 'Carousel'}${version > 1 ? `, Version ${version}` : ''})`, { postId: post.id });
+    await notify({ title: version > 1 ? 'Überarbeitung fertig' : 'Neuer Beitrag fertig', body: `${plan.title} wartet auf deine Freigabe.`, url: `/#/post/${post.id}` });
+    return updated;
+  } catch (e) {
+    console.error('[produce]', e);
+    if (post.version > 0) {
+      // A failed revision keeps the previous version reviewable.
+      db.patch('posts', post.id, { status: 'ready', step: null, error: `Überarbeitung fehlgeschlagen: ${e.message.slice(0, 300)}` });
+      db.patch('ideas', ideaId, { status: 'ready' });
+    } else {
+      db.del('posts', post.id);
+      db.patch('ideas', ideaId, { status: 'planned', postId: null, lastError: e.message.slice(0, 300), productionErrors: (idea.productionErrors || 0) + (e.code === 'BUDGET' ? 0 : 1) });
+    }
+    logActivity('error', `Produktion fehlgeschlagen: ${idea.title} – ${e.message.slice(0, 140)}`, { postId: post.id });
+    throw e;
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
+}
+
+export function nextToProduce() {
+  const waiting = db.count('posts', (p) => ['ready', 'in_making'].includes(p.status));
+  const revision = db.find('posts', (p) => p.status === 'revising')[0];
+  if (revision) return { ideaId: revision.ideaId, postId: revision.id };
+  if (waiting >= Number(db.setting('production').maxReady || 4)) return null;
+  const idea = db.find('ideas', (i) => i.status === 'planned' && (i.productionErrors || 0) < 2)
+    .sort((a, b) => (a.plannedDate || '9') < (b.plannedDate || '9') ? -1 : 1)[0];
+  return idea ? { ideaId: idea.id } : null;
+}

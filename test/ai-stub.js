@@ -1,0 +1,57 @@
+// Deterministic AI stub for automated tests (never used in production).
+export function stub({ purpose, content, schema }) {
+  const text = Array.isArray(content) ? content.filter((c) => c.type === 'text').map((c) => c.text).join('\n') : content;
+  if (purpose === 'analyse') {
+    const n = (text.match(/^Medium \d+/gm) || []).length;
+    return {
+      items: Array.from({ length: n }, (_, i) => ({
+        index: i, description: `Testmotiv ${i}: Weihnachtsmarkt mit Lichtern.`, tags: ['weihnachtsmarkt', 'lichter', 'test'],
+        scene: 'Weihnachtsmarkt', setting: 'außen', placeGuess: 'Westerstede', mood: 'warm', dominantColors: ['#AD1F55'],
+        subjects: ['Stand'], themeGuess: 'Weihnachtsmarkt Westerstede', season: 'advent', quality: 7, contentPotential: 8,
+        isScreenshot: false, textInImage: '', focus: { x: 0.5, y: 0.5 },
+        people: { count: 0, childVisible: i === 1, childIdentifiable: i === 1, adultFaceVisible: false },
+        privacy: { isPrivate: false, reason: '' }, videoMoments: text.includes(`Medium ${i}: Video`) ? [{ t: 1, description: 'Lichter', strength: 7 }] : [],
+      })),
+    };
+  }
+  if (purpose === 'stories') {
+    const ids = [...text.matchAll(/Story (s_[a-f0-9]+)/g)].map((m) => m[1]);
+    return { stories: ids.map((id) => ({ id, title: 'Weihnachtsmarkt Westerstede', summary: 'Abendstimmung am Markt.', place: 'Westerstede', pillar: 'Saisonale Momente', focusTheme: 'Weihnachtsmarkt Westerstede', tags: ['advent'] })) };
+  }
+  if (purpose === 'radar') {
+    const sid = text.match(/Story (s_[a-f0-9]+)/)[1];
+    const d = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+    const idea = (format, title) => ({ storyIds: [sid], title, idea: 'Abendlicher Rundgang.', hook: 'Der kleinste Weihnachtsmarkt mit dem größten Licht', format, rationale: 'Saisonal relevant', audience: 'Ausflügler', value: 'Ortstipp', reachPotential: 8, reachReason: 'Advent', pillar: 'Saisonale Momente', recommendedDate: d, recommendedTime: '18:30', timingReason: 'Feierabend', seasonalHook: '2. Advent' });
+    return { ideas: [idea('reel', 'Lichterrundgang'), idea('carousel', 'Marktguide')] };
+  }
+  if (purpose === 'produktion-reel') {
+    return {
+      title: 'Lichterrundgang', hook: 'Der kleinste Markt mit dem größten Licht', kicker: 'Westerstede', concept: 'Einstieg → Details → Total',
+      segments: [
+        { mediaRef: 'M1', start: 0, duration: 1.5, motion: 'push-in', focusX: 0.5, focusY: 0.4, text: { content: 'Der kleinste Markt mit dem größten Licht', style: 'hook', position: 'top' }, transition: 'cut', purpose: 'Hook' },
+        { mediaRef: 'M2', start: 0.5, duration: 1.2, motion: 'static', focusX: 0.5, focusY: 0.5, text: { content: 'Westerstede', style: 'label', position: 'bottom' }, transition: 'cut', purpose: 'Ort' },
+        { mediaRef: 'M3', start: 0, duration: 1.6, motion: 'pan-left', focusX: 0.5, focusY: 0.5, text: { content: '', style: 'none', position: 'center' }, transition: 'fade', purpose: 'Ausklang' },
+      ],
+      cover: { mediaRef: 'M1', frameTime: 0, title: 'Lichterrundgang', subtitle: '', focusX: 0.5, focusY: 0.5 },
+      caption: 'Der kleinste Markt.\n\n#westerstede #weihnachtsmarkt', music: { mood: 'ruhig', bpm: '90', genre: 'Indie Folk', searchTerms: ['cozy christmas'], examples: [], reason: 'warm' },
+      publish: { date: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10), time: '18:30', reason: 'Feierabend' }, editorNotes: 'Kurze Schnitte.',
+    };
+  }
+  if (purpose === 'produktion-carousel') {
+    return {
+      title: 'Marktguide', hook: 'Fünf Gründe für Westerstede', concept: 'Guide',
+      slides: [
+        { layout: 'cover', mediaRefs: ['M1'], kicker: 'Ortstipp', headline: 'Fünf Gründe für Westerstede', body: '', tone: 'linen', focusX: 0.5, focusY: 0.5, purpose: 'Hook' },
+        { layout: 'photo-caption', mediaRefs: ['M2'], kicker: 'Lichter', headline: 'Abends am schönsten', body: 'Ab 17 Uhr.', tone: 'linen', focusX: 0.5, focusY: 0.5, purpose: 'Info' },
+        { layout: 'text', mediaRefs: [], kicker: 'Gut zu wissen', headline: 'Klein, aber fein', body: 'Ideal für einen Abend.', tone: 'raspberry', focusX: 0.5, focusY: 0.5, purpose: 'Mehrwert' },
+      ],
+      caption: 'Marktguide #westerstede', music: { mood: 'ruhig', bpm: '80', genre: 'Piano', searchTerms: ['winter piano'], examples: [], reason: '' },
+      publish: { date: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10), time: '19:00', reason: '' }, editorNotes: '',
+    };
+  }
+  if (purpose === 'learnings') return { learnings: [{ text: 'Hooks ruhiger formulieren', source: 'feedback', weight: 3, replacesId: '' }], retireIds: [] };
+  if (purpose === 'briefing') return { headline: 'Zwei Beiträge warten', note: 'Test.', focus: ['Freigeben'], shootIdea: '' };
+  if (purpose === 'assistant') return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Hallo Lisa!' }] };
+  throw new Error(`stub: unknown purpose ${purpose} ${JSON.stringify(schema).slice(0, 50)}`);
+}
+

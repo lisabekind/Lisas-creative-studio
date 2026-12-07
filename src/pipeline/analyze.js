@@ -1,0 +1,93 @@
+// Multimodal analysis of imported media (batched to keep costs low).
+import { aiJson, imageBlock, S } from '../ai/claude.js';
+import { brandBrief } from '../brand.js';
+import { config } from '../config.js';
+import { db, now } from '../db.js';
+import { storage } from '../storage.js';
+
+const SYSTEM = () => `Du bist die Bildredaktion des "Little Creative Studio" – des Social-Media-Teams der Creatorin Lisa (Instagram: lisa.be.kind).
+Du analysierst Fotos und Videos aus Lisas Medienarchiv, damit das Team später entscheiden kann, was daraus für Instagram entstehen kann.
+
+Arbeitsweise:
+- Beschreibe nur, was sichtbar ist. Erfinde keine Geschichten, Gefühle oder Erlebnisse.
+- Bei Videos bekommst du einen Kontaktbogen mit 6 Einzelbildern; die Zeitstempel stehen oben links in jedem Bild. Nenne starke Momente mit Zeitstempel.
+- Bewerte Qualität (Schärfe, Licht, Komposition) und Content-Potenzial ehrlich auf einer Skala von 1–10.
+- Gib für das Hochformat-Cropping (9:16 und 4:5) den visuellen Schwerpunkt als relative Koordinaten (0–1) an.
+
+Datenschutz (sehr wichtig):
+- Lisa hat ein Kind. Markiere jedes Bild, auf dem ein Kind zu sehen ist (childVisible) und ob das Gesicht des Kindes erkennbar ist (childIdentifiable). Im Zweifel: erkennbar = true.
+- Markiere private Inhalte (isPrivate): Dokumente, Bildschirme mit persönlichen Daten, Adressen, Kennzeichen im Fokus, Nacktheit, Krankheit, erkennbare fremde Personen im Mittelpunkt, Screenshots von Chats.
+
+${brandBrief()}`;
+
+const ITEM = S.obj({
+  index: S.int('Index des Mediums im Stapel, beginnend bei 0'),
+  description: S.str('2–3 sachliche Sätze auf Deutsch'),
+  tags: S.arr(S.str(), '6–14 kurze deutsche Schlagwörter, kleingeschrieben'),
+  scene: S.str('z. B. Weihnachtsmarkt, Werkstatt, Hotelzimmer, Altstadt'),
+  setting: S.enum(['innen', 'außen', 'unklar']),
+  placeGuess: S.str('vermuteter Ort, falls aus Bild/Koordinaten ableitbar, sonst leer'),
+  mood: S.str('visuelle Stimmung in 2–4 Wörtern'),
+  dominantColors: S.arr(S.str(), 'bis zu 4 Farben als Hex'),
+  subjects: S.arr(S.str(), 'Hauptmotive'),
+  themeGuess: S.str('zu welchem Thema/Projekt gehört das vermutlich (kurz)'),
+  season: S.enum(['frühling', 'sommer', 'herbst', 'winter', 'advent', 'weihnachten', 'unklar']),
+  quality: S.int('1–10 technische/ästhetische Qualität'),
+  contentPotential: S.int('1–10 Eignung für Instagram'),
+  isScreenshot: S.bool(),
+  textInImage: S.str('sichtbarer Text, kurz, sonst leer'),
+  focus: S.obj({ x: S.num(), y: S.num() }, 'visueller Schwerpunkt relativ 0–1'),
+  people: S.obj({
+    count: S.int(),
+    childVisible: S.bool(),
+    childIdentifiable: S.bool(),
+    adultFaceVisible: S.bool(),
+  }),
+  privacy: S.obj({ isPrivate: S.bool(), reason: S.str('leer, wenn nicht privat') }),
+  videoMoments: S.arr(S.obj({ t: S.num('Sekunde'), description: S.str(), strength: S.int('1–10') }), 'nur bei Videos, sonst leer'),
+});
+
+const SCHEMA = S.obj({ items: S.arr(ITEM) });
+
+export async function analyzeBatch(batch) {
+  const content = [];
+  for (const [i, m] of batch.entries()) {
+    const img = await storage.get(m.analysisKey);
+    const meta = [
+      `Medium ${i}: ${m.kind === 'video' ? `Video, ${m.duration?.toFixed(1)} s, Kontaktbogen` : 'Foto'}`,
+      m.takenAt ? `aufgenommen ${m.takenAt.slice(0, 16).replace('T', ' ')}` : '',
+      m.gps ? `GPS ${m.gps.lat.toFixed(4)}, ${m.gps.lon.toFixed(4)}` : '',
+    ].filter(Boolean).join(' · ');
+    content.push({ type: 'text', text: meta });
+    content.push(imageBlock(img));
+  }
+  content.push({ type: 'text', text: `Analysiere alle ${batch.length} Medien. Gib für jedes genau einen Eintrag mit passendem index zurück.` });
+
+  const res = await aiJson({
+    purpose: 'analyse', system: SYSTEM(), content, schema: SCHEMA, effort: 'low', model: config.modelAnalysis,
+  });
+
+  for (const item of res.items || []) {
+    const m = batch[item.index];
+    if (!m) continue;
+    const { index, ...analysis } = item;
+    const blocked = analysis.people.childIdentifiable || analysis.privacy.isPrivate || analysis.isScreenshot;
+    db.patch('media', m.id, {
+      status: 'analyzed', analyzedAt: now(), analysis,
+      // Hard privacy gate: never used in productions unless Lisa explicitly releases it.
+      restricted: blocked,
+      restrictedReason: analysis.people.childIdentifiable ? 'Kind erkennbar'
+        : analysis.privacy.isPrivate ? (analysis.privacy.reason || 'privat')
+          : analysis.isScreenshot ? 'Screenshot' : null,
+    });
+  }
+  // Anything the model skipped goes back to the queue once, then errors out.
+  for (const m of batch) {
+    const cur = db.get('media', m.id);
+    if (cur.status !== 'analyzed') {
+      const tries = (cur.analyzeTries || 0) + 1;
+      db.patch('media', m.id, { analyzeTries: tries, status: tries >= 2 ? 'error' : 'ingested', error: tries >= 2 ? 'Analyse ohne Ergebnis' : null });
+    }
+  }
+  return res.items?.length || 0;
+}

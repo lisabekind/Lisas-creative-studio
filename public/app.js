@@ -1,0 +1,664 @@
+// Little Creative Studio – PWA client (no build step).
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const app = $('#app');
+
+// ---------- icons (1.6px line, editorial) ----------
+const I = {
+  today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l5-5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>',
+  studio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 6l6 6-6 6"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 6l-6 6 6 6"/></svg>',
+  send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="22" height="22"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" width="20" height="20"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>',
+  spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>',
+};
+
+// ---------- api ----------
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || (opts.body ? 'POST' : 'GET'),
+    headers: opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {},
+    body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body,
+    credentials: 'same-origin',
+  });
+  if (res.status === 401 && !path.includes('/login')) { renderLogin(); throw new Error('Bitte anmelden'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
+  return data;
+}
+
+function toast(msg, ms = 2800) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+
+function sheet(html, onMount) {
+  const bg = document.createElement('div');
+  bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`;
+  bg.addEventListener('click', (e) => { if (e.target === bg) bg.remove(); });
+  document.body.appendChild(bg);
+  onMount?.(bg.firstElementChild, () => bg.remove());
+  return () => bg.remove();
+}
+
+// ---------- formatting ----------
+const TZ = 'Europe/Berlin';
+const fmtDate = (d, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(d).toLocaleDateString('de-DE', { timeZone: TZ, ...o });
+const fmtShort = (d) => fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short' });
+const fmtTime = (d) => new Date(d).toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+const isoDay = (d = new Date()) => new Date(d).toLocaleDateString('sv', { timeZone: TZ });
+const rel = (d) => {
+  const s = (Date.now() - new Date(d)) / 1000;
+  if (s < 90) return 'eben';
+  if (s < 3600) return `${Math.round(s / 60)} Min.`;
+  if (s < 86400) return `${Math.round(s / 3600)} Std.`;
+  return fmtDate(d, { day: 'numeric', month: 'short' });
+};
+const FORMAT = { reel: 'Reel', carousel: 'Carousel' };
+const STATUS = { suggested: 'Vorschlag', planned: 'Eingeplant', producing: 'In Produktion', ready: 'Bereit', approved: 'Freigegeben', discarded: 'Verworfen', in_making: 'In Arbeit', revising: 'Wird überarbeitet', published: 'Veröffentlicht', error: 'Fehler' };
+const meter = (n, max = 10) => `<span class="meter" aria-label="${n} von ${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? `on${n >= 8 ? ' hi' : ''}` : ''}"></i>`).join('')}</span>`;
+const mosaic = (thumbs) => (thumbs?.length ? `<div class="mosaic${thumbs.length < 3 ? ' one' : ''}">${thumbs.slice(0, thumbs.length < 3 ? 1 : 3).map((t) => `<img loading="lazy" src="${h(t)}" alt="">`).join('')}</div>` : '');
+
+// ---------- shell ----------
+const TABS = [
+  ['#/', 'Heute', I.today], ['#/radar', 'Radar', I.radar], ['#/studio', 'Studio', I.studio], ['#/calendar', 'Kalender', I.cal], ['#/more', 'Mehr', I.more],
+];
+let badge = { studio: false };
+function shell(content, { title, back } = {}) {
+  const route = location.hash || '#/';
+  const tab = TABS.find(([href]) => (href === '#/' ? route === '#/' || route === '' : route.startsWith(href))) || TABS[4];
+  app.innerHTML = `
+    <div class="app">
+      <header class="topbar">
+        ${back ? `<a class="iconbtn" href="${back}" aria-label="Zurück">${I.back}</a>` : '<a class="brandmark" href="#/">Little <em>Creative</em> Studio</a>'}
+        ${title ? `<span class="kicker muted">${h(title)}</span>` : ''}
+        <button class="iconbtn" id="uploadBtn" aria-label="Medien hinzufügen">${I.plus}</button>
+      </header>
+      <main id="view">${content}</main>
+    </div>
+    <nav class="tabs">${TABS.map(([href, label, icon]) => `<a href="${href}" class="${tab[0] === href ? 'on' : ''}">${icon}${label}${href === '#/studio' && badge.studio ? '<span class="dot"></span>' : ''}</a>`).join('')}</nav>
+    <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden>`;
+  $('#uploadBtn').onclick = () => $('#fileInput').click();
+  $('#fileInput').onchange = (e) => uploadFiles([...e.target.files]);
+  window.scrollTo(0, 0);
+}
+const loading = () => shell('<div class="empty"><span class="spinner"></span></div>');
+
+// ---------- upload ----------
+async function uploadFiles(files) {
+  if (!files.length) return;
+  const close = sheet(`<div class="kicker">Import</div><h2 style="margin:6px 0 14px">${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} werden hochgeladen</h2><div class="progress"><i style="width:0"></i></div><p class="small" id="upInfo" style="margin-top:10px">Du kannst die App offen lassen. Benennen oder sortieren musst du nichts.</p>`);
+  const bar = $('.sheet .progress i');
+  let done = 0, imported = 0, dup = 0;
+  for (const f of files) {
+    const fd = new FormData();
+    fd.append('file', f, f.name);
+    try {
+      await new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest();
+        x.open('POST', '/api/upload');
+        x.upload.onprogress = (e) => { bar.style.width = `${((done + e.loaded / e.total) / files.length) * 100}%`; };
+        x.onload = () => {
+          if (x.status >= 300) return reject(new Error(JSON.parse(x.responseText || '{}').error || 'Upload fehlgeschlagen'));
+          const r = JSON.parse(x.responseText); imported += r.imported; dup += r.duplicates; resolve();
+        };
+        x.onerror = () => reject(new Error('Netzwerkfehler'));
+        x.send(fd);
+      });
+    } catch (e) { toast(`${f.name}: ${e.message}`); }
+    done++;
+    bar.style.width = `${(done / files.length) * 100}%`;
+  }
+  close();
+  toast(`${imported} importiert${dup ? `, ${dup} schon vorhanden` : ''}. Das Studio analysiert sie im Hintergrund.`, 4000);
+  route();
+}
+
+// ---------- views ----------
+async function viewToday() {
+  loading();
+  const d = await api('/api/today');
+  badge.studio = d.ready.length > 0;
+  const b = d.briefing && d.briefing.date === isoDay() ? d.briefing : d.briefing;
+  const hour = Number(new Date().toLocaleString('de-DE', { timeZone: TZ, hour: '2-digit', hour12: false }));
+  const greet = hour < 11 ? 'Guten Morgen' : hour < 17 ? 'Hallo' : 'Guten Abend';
+  const empty = d.stats.media === 0;
+  shell(`
+    <section class="page-head">
+      <div class="kicker">${h(fmtDate(new Date()))}</div>
+      <h1 style="margin-top:8px">${b?.headline ? h(b.headline) : `${greet}, <em>Lisa</em>.`}</h1>
+      ${b?.note ? `<p class="lead">${h(b.note)}</p>` : empty ? '<p class="lead">Dein Studio ist bereit. Sobald Fotos und Videos ankommen, beginnt das Team zu arbeiten: sichten, gruppieren, Ideen entwickeln, produzieren.</p>' : ''}
+      ${b?.focus?.length ? `<ul style="margin:14px 0 0;padding-left:18px">${b.focus.map((f) => `<li>${h(f)}</li>`).join('')}</ul>` : ''}
+      ${b?.shootIdea ? `<p class="small" style="margin-top:12px"><b style="color:var(--raspberry)">Motiv-Tipp:</b> ${h(b.shootIdea)}</p>` : ''}
+    </section>
+
+    ${empty ? `<section class="sec card"><h3>Erste Schritte</h3><ol class="steps"><li>Richte den iPhone-Kurzbefehl ein (Mehr → Einstellungen → Medienimport). Ab dann kommen Fotos aus deinem Album „Studio“ automatisch an.</li><li>Oder tippe oben rechts auf <b>+</b> und wähle Fotos und Videos aus.</li><li>Aktiviere Benachrichtigungen, damit du hörst, wenn etwas fertig ist.</li></ol><button class="btn primary block" onclick="document.getElementById('fileInput').click()">Medien hinzufügen</button></section>` : ''}
+
+    ${d.ready.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Deine Entscheidung</span><span class="small">${d.ready.length} bereit</span></div>
+      <div class="stack">${d.ready.map((p) => `<a class="card decision" href="#/post/${p.id}">
+        <div class="cover${p.format === 'carousel' ? ' c45' : ''}">${p.cover ? `<img src="${h(p.cover)}" alt="">` : ''}</div>
+        <div class="body"><span class="kicker muted">${FORMAT[p.format]}${p.version > 1 ? ` · Version ${p.version}` : ''}</span><h3>${h(p.title)}</h3><p class="hook" style="font-size:16px;margin:0">${h(p.hook)}</p>
+        ${p.publish?.date ? `<span class="small">Empfohlen: ${h(fmtShort(p.publish.date))}, ${h(p.publish.time)}</span>` : ''}
+        <span class="linkbtn" style="margin-top:auto">Ansehen & entscheiden →</span></div></a>`).join('')}</div></section>` : ''}
+
+    ${d.approvedUnscheduled.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Freigegeben, noch nicht gepostet</span></div>${d.approvedUnscheduled.map((p) => `<a class="card row" href="#/post/${p.id}" style="text-decoration:none"><div class="grow"><b>${h(p.title)}</b><div class="small">${FORMAT[p.format]} · ${p.publish?.date ? `empfohlen ${h(fmtShort(p.publish.date))} ${h(p.publish.time)}` : ''}</div></div>${I.chev}</a>`).join('')}</section>` : ''}
+
+    ${d.inMaking.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Gerade in Arbeit</span></div>${d.inMaking.map((p) => `<div class="card row"><span class="spinner" style="color:var(--apricot)"></span><div class="grow"><b>${h(p.title)}</b><div class="small">${h(p.step || STATUS[p.status])}</div></div></div>`).join('')}</section>` : ''}
+
+    ${d.next.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Als Nächstes im Plan</span><a href="#/calendar">Kalender</a></div>
+      <div class="scroller">${d.next.map((i) => `<a href="#/radar/${i.id}" class="story-card" style="width:220px">${mosaic(i.thumbs)}<div style="margin-top:8px" class="kicker muted">${h(fmtShort(i.plannedDate))} · ${FORMAT[i.format]}</div><b style="font-family:var(--serif);font-weight:500;font-size:17px">${h(i.title)}</b></a>`).join('')}</div></section>` : ''}
+
+    ${d.newIdeas.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Neu im Radar</span><a href="#/radar">Alle Ideen</a></div>${d.newIdeas.map((i) => `<a class="card row" href="#/radar/${i.id}" style="text-decoration:none"><div class="grow"><span class="kicker muted">${FORMAT[i.format]} · Reichweite ${i.reachPotential}/10</span><div style="font-family:var(--serif);font-size:18px">${h(i.title)}</div></div>${I.chev}</a>`).join('')}</section>` : ''}
+
+    <section class="sec"><div class="sec-head"><span class="kicker">Studio-Journal</span>${d.running ? '<span class="small"><span class="spinner" style="width:12px;height:12px"></span> arbeitet</span>' : ''}</div>
+      ${d.activity.length ? `<ul class="journal">${d.activity.map((a) => `<li><time>${h(rel(a.at))}</time><span>${h(a.text)}</span></li>`).join('')}</ul>` : '<p class="small">Noch keine Aktivität.</p>'}
+      <div class="row" style="margin-top:14px"><button class="btn soft sm" id="runNow">Studio jetzt arbeiten lassen</button>${d.stats.pending ? `<span class="small">${d.stats.pending} Medien in der Warteschlange</span>` : ''}</div>
+    </section>
+
+    <section class="sec small">
+      <div class="row between"><span>KI-Budget ${new Date().toLocaleDateString('de-DE', { month: 'long' })}</span><span>${d.usage.costEur.toFixed(2)} € / ${d.usage.limitEur} €</span></div>
+      <div class="bar" style="margin-top:6px"><i style="width:${Math.min(100, (d.usage.costEur / Math.max(0.01, d.usage.limitEur)) * 100)}%"></i></div>
+      ${d.stats.restricted ? `<p style="margin-top:12px">${d.stats.restricted} Aufnahmen wurden zum Schutz der Privatsphäre zurückgehalten (z. B. erkennbares Kind). <a href="#/library?filter=restricted">Ansehen</a></p>` : ''}
+    </section>`);
+  $('#runNow').onclick = runNow;
+}
+
+async function runNow(e) {
+  const btn = e?.currentTarget;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Studio arbeitet …'; }
+  try {
+    const r = await api('/api/run', { body: {} });
+    const s = r.steps || {};
+    const parts = [];
+    if (s.ingest) parts.push(`${s.ingest} importiert`);
+    if (typeof s.analyze === 'number' && s.analyze) parts.push(`${s.analyze} analysiert`);
+    if (typeof s.radar === 'number' && s.radar) parts.push(`${s.radar} Ideen`);
+    if (Array.isArray(s.produce)) parts.push(`${s.produce.length} produziert`);
+    const err = Object.values(s).find((v) => typeof v === 'string' && v.startsWith('error'));
+    toast(err ? err.replace('error: ', '') : parts.length ? parts.join(' · ') : 'Alles erledigt – nichts Neues zu tun.', 4500);
+  } catch (err) { toast(err.message); }
+  route();
+}
+
+// ----- Radar -----
+async function viewRadar(id) {
+  loading();
+  if (id) return viewIdea(id);
+  const ideas = await api('/api/ideas?status=suggested,planned,producing,ready');
+  const sugg = ideas.filter((i) => i.status === 'suggested');
+  const planned = ideas.filter((i) => i.status === 'planned');
+  const done = ideas.filter((i) => ['producing', 'ready'].includes(i.status));
+  shell(`
+    <section class="page-head"><div class="kicker">Content Radar</div><h1 style="margin-top:8px">Was in deinem <em>Material</em> steckt.</h1>
+    <p class="lead">Das Team durchsucht neue und ältere Aufnahmen nach Geschichten mit Reichweitenpotenzial und plant die stärksten selbstständig ein.</p></section>
+    ${!ideas.length ? '<div class="empty"><h3>Noch keine Ideen</h3><p>Sobald Medien analysiert sind, erscheinen hier Vorschläge.</p></div>' : ''}
+    ${sugg.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Vorschläge</span><span class="small">${sugg.length}</span></div><div class="stack">${sugg.map(ideaCardHtml).join('')}</div></section>` : ''}
+    ${planned.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Eingeplant</span><a href="#/calendar">Kalender</a></div><div class="stack">${planned.map(ideaCardHtml).join('')}</div></section>` : ''}
+    ${done.length ? `<section class="sec"><div class="sec-head"><span class="kicker">In Produktion & fertig</span><a href="#/studio">Studio</a></div>${done.map((i) => `<a class="card row" href="${i.postId && i.status === 'ready' ? `#/post/${i.postId}` : '#/studio/making'}" style="text-decoration:none"><div class="grow"><span class="kicker muted">${FORMAT[i.format]} · ${STATUS[i.status]}</span><div style="font-family:var(--serif);font-size:18px">${h(i.title)}</div></div>${I.chev}</a>`).join('')}</section>` : ''}
+    ${!sugg.length && !planned.length && ideas.length ? '<p class="small sec">Alle aktuellen Ideen sind in Produktion. Neue Vorschläge entstehen, sobald neues Material ankommt – oder spätestens morgen aus älteren Aufnahmen.</p>' : ''}`);
+}
+const ideaCardHtml = (i) => `<a class="card" href="#/radar/${i.id}" style="display:block;text-decoration:none">
+  ${mosaic(i.thumbs)}
+  <div class="row between" style="margin-top:12px"><span class="kicker muted">${FORMAT[i.format]}${i.pillar ? ` · ${h(i.pillar)}` : ''}</span>${i.status === 'planned' ? `<span class="chip apri">${h(fmtShort(i.plannedDate))}</span>` : ''}</div>
+  <h2 style="margin-top:6px;font-size:23px">${h(i.title)}</h2>
+  <p class="hook" style="margin:8px 0 0">„${h(i.hook)}“</p>
+  <div class="row between" style="margin-top:12px"><span class="small">Reichweitenpotenzial</span>${meter(i.reachPotential)}</div></a>`;
+
+async function viewIdea(id) {
+  const ideas = await api('/api/ideas?status=suggested,planned,producing,ready,approved');
+  const i = ideas.find((x) => x.id === id);
+  if (!i) { shell('<div class="empty"><h3>Idee nicht gefunden</h3></div>', { back: '#/radar' }); return; }
+  shell(`
+    <section class="page-head">${mosaic(i.thumbs)}
+      <div class="row between" style="margin-top:16px"><span class="kicker">${FORMAT[i.format]}${i.pillar ? ` · ${h(i.pillar)}` : ''}</span><span class="chip">${STATUS[i.status]}</span></div>
+      <h1 style="margin-top:8px;font-size:34px">${h(i.title)}</h1>
+      <p class="hook" style="margin-top:12px">„${h(i.hook)}“</p>
+      <p class="lead">${h(i.idea)}</p>
+    </section>
+    <dl class="facts">
+      <div><dt>Strategische Begründung</dt><dd>${h(i.rationale)}</dd></div>
+      <div><dt>Zielgruppe</dt><dd>${h(i.audience)}</dd></div>
+      <div><dt>Mehrwert</dt><dd>${h(i.value)}</dd></div>
+      <div><dt>Reichweitenpotenzial</dt><dd><div class="row">${meter(i.reachPotential)}<b>${i.reachPotential}/10</b></div><div class="small" style="margin-top:4px">${h(i.reachReason)}</div></dd></div>
+      <div><dt>Empfohlener Zeitpunkt</dt><dd>${h(fmtDate(i.plannedDate || i.recommendedDate))}, ${h(i.plannedTime || i.recommendedTime)}<div class="small">${h(i.timingReason)}</div></dd></div>
+      ${i.seasonalHook ? `<div><dt>Anlass</dt><dd>${h(i.seasonalHook)}</dd></div>` : ''}
+      <div><dt>Material</dt><dd>${i.stories.map((s) => h(s.title)).join(', ')}</dd></div>
+    </dl>
+    ${['suggested', 'planned'].includes(i.status) ? `<div class="stack sec">
+      ${i.status === 'suggested' ? '<button class="btn primary block" id="plan">Einplanen & produzieren lassen</button>' : '<button class="btn soft block" id="move">Termin ändern</button>'}
+      <div class="actions two"><button class="btn soft" id="fmt">Als ${i.format === 'reel' ? 'Carousel' : 'Reel'}</button><button class="btn ghost" id="discard">Verwerfen</button></div></div>` : ''}`, { back: '#/radar' });
+  const pick = (title, cb) => sheet(`<h2>${title}</h2><div class="row" style="margin-top:14px"><input type="date" id="d" value="${i.plannedDate || i.recommendedDate}"><input type="time" id="t" value="${i.plannedTime || i.recommendedTime || '18:30'}" style="max-width:130px"></div><button class="btn primary block" id="ok" style="margin-top:14px">Übernehmen</button>`, (el, close) => {
+    $('#ok', el).onclick = async () => { await cb($('#d', el).value, $('#t', el).value); close(); };
+  });
+  $('#plan')?.addEventListener('click', () => pick('Wann soll der Beitrag erscheinen?', async (date, time) => { await api(`/api/ideas/${i.id}/plan`, { body: { date, time } }); toast('Eingeplant. Das Studio produziert den Beitrag.'); viewIdea(i.id); }));
+  $('#move')?.addEventListener('click', () => pick('Neuer Termin', async (date, time) => { await api(`/api/ideas/${i.id}/move`, { body: { date, time } }); toast('Termin geändert'); viewIdea(i.id); }));
+  $('#fmt')?.addEventListener('click', async () => { await api(`/api/ideas/${i.id}/format`, { body: { format: i.format === 'reel' ? 'carousel' : 'reel' } }); viewIdea(i.id); });
+  $('#discard')?.addEventListener('click', () => sheet('<h2>Idee verwerfen</h2><p class="small">Optional: Warum passt sie nicht? Das Team lernt daraus.</p><textarea id="r" placeholder="z. B. zu werblich, Thema schon gezeigt …"></textarea><button class="btn dark block" id="ok" style="margin-top:12px">Verwerfen</button>', (el, close) => {
+    $('#ok', el).onclick = async () => { await api(`/api/ideas/${i.id}/discard`, { body: { reason: $('#r', el).value } }); close(); toast('Verworfen'); location.hash = '#/radar'; };
+  }));
+}
+
+// ----- Studio (In the making / Ready / Approved) -----
+async function viewStudio(tab = 'ready') {
+  loading();
+  const posts = await api('/api/posts?status=in_making,revising,ready,approved,published');
+  const groups = {
+    making: posts.filter((p) => ['in_making', 'revising'].includes(p.status)),
+    ready: posts.filter((p) => p.status === 'ready'),
+    approved: posts.filter((p) => ['approved', 'published'].includes(p.status)),
+  };
+  badge.studio = groups.ready.length > 0;
+  const labels = { making: 'In the making', ready: 'Ready to post', approved: 'Approved' };
+  const list = groups[tab] || [];
+  shell(`
+    <section class="page-head"><div class="kicker">Studio</div><h1 style="margin-top:8px">${tab === 'making' ? 'Gerade in <em>Produktion</em>.' : tab === 'ready' ? 'Fertig für <em>dich</em>.' : 'Freigegeben & <em>archiviert</em>.'}</h1></section>
+    <div class="seg">${Object.keys(labels).map((k) => `<a href="#/studio/${k}" class="${k === tab ? 'on' : ''}">${labels[k]}${groups[k].length ? `<span class="count">${groups[k].length}</span>` : ''}</a>`).join('')}</div>
+    ${!list.length ? `<div class="empty"><h3>${tab === 'making' ? 'Gerade läuft keine Produktion' : tab === 'ready' ? 'Nichts wartet auf dich' : 'Noch nichts freigegeben'}</h3><p>${tab === 'ready' ? 'Neue Beiträge erscheinen hier automatisch – du bekommst eine Benachrichtigung.' : ''}</p></div>` : ''}
+    <div class="stack">${list.map((p) => tab === 'making'
+      ? `<div class="card row"><span class="spinner" style="color:var(--apricot)"></span><div class="grow"><span class="kicker muted">${FORMAT[p.format]}</span><h3>${h(p.title)}</h3><div class="small">${h(p.step || STATUS[p.status])}${p.revisionRequest ? ` · „${h(p.revisionRequest)}“` : ''}</div></div></div>`
+      : `<a class="card decision" href="#/post/${p.id}"><div class="cover${p.format === 'carousel' ? ' c45' : ''}">${p.cover ? `<img loading="lazy" src="${h(p.cover)}" alt="">` : ''}</div>
+        <div class="body"><span class="kicker muted">${FORMAT[p.format]} · ${STATUS[p.status]}</span><h3>${h(p.title)}</h3><p class="hook" style="font-size:15px;margin:0">${h(p.hook)}</p>
+        <span class="small" style="margin-top:auto">${p.status === 'published' ? `Veröffentlicht ${h(fmtShort(p.publishedAt))}` : p.scheduledAt ? `Geplant: ${h(fmtShort(p.scheduledAt))}, ${h(fmtTime(p.scheduledAt))}` : p.publish?.date ? `Empfohlen: ${h(fmtShort(p.publish.date))}, ${h(p.publish.time)}` : ''}</span></div></a>`).join('')}</div>`);
+}
+
+async function viewPost(id) {
+  loading();
+  const p = await api(`/api/posts/${id}`);
+  const media = p.format === 'reel'
+    ? `<div class="player"><video src="${h(p.video)}" poster="${h(p.cover)}" controls playsinline preload="metadata"></video></div>`
+    : `<div class="slides">${p.slides.map((s) => `<img src="${h(s)}" alt="" loading="lazy">`).join('')}</div>`;
+  const ready = p.status === 'ready';
+  const approved = p.status === 'approved';
+  shell(`
+    <section class="page-head" style="padding-top:6px">
+      <div class="row between"><span class="kicker">${FORMAT[p.format]}${p.version > 1 ? ` · Version ${p.version}` : ''}${p.assets?.duration ? ` · ${Math.round(p.assets.duration)} s` : ''}</span><span class="chip ${approved ? 'ok' : p.status === 'published' ? 'rasp' : ''}">${STATUS[p.status]}</span></div>
+      <h1 style="margin:8px 0 16px;font-size:32px">${h(p.title)}</h1>
+      ${media}
+      ${p.error ? `<p class="small" style="color:var(--raspberry)">${h(p.error)}</p>` : ''}
+    </section>
+
+    ${ready ? `<div class="actions sec" style="margin-top:18px"><button class="btn primary" id="approve">Freigeben</button><button class="btn soft" id="revise">Überarbeiten</button><button class="btn ghost" id="discard">Verwerfen</button></div>` : ''}
+    ${approved ? `<section class="sec card stack" style="margin-top:18px"><span class="kicker">Veröffentlichen</span>
+      ${p.scheduledAt ? `<p style="margin:0">Wird automatisch veröffentlicht am <b>${h(fmtDate(p.scheduledAt))}, ${h(fmtTime(p.scheduledAt))}</b>.</p><button class="btn soft block" id="unschedule">Automatische Veröffentlichung stoppen</button>`
+        : `<p class="small" style="margin:0">${p.format === 'reel' ? 'Tipp: Für Instagram-Musik postest du das Reel selbst – Video und Caption liegen bereit.' : 'Du kannst selbst posten oder das Studio zur empfohlenen Zeit veröffentlichen lassen.'}</p>
+           <button class="btn primary block" id="schedule">Automatisch veröffentlichen …</button>`}
+      <div class="actions two"><a class="btn soft" href="${h(p.format === 'reel' ? p.video : p.slides[0])}?download=1" download>${p.format === 'reel' ? 'Video laden' : 'Slide 1 laden'}</a><button class="btn soft" id="copy">Caption kopieren</button></div>
+      ${p.format === 'carousel' ? `<div class="chips">${p.slides.map((s, i) => `<a class="chip" href="${h(s)}?download=1" download>Slide ${i + 1}</a>`).join('')}</div>` : `<a class="chip" href="${h(p.cover)}?download=1" download>Cover laden</a>`}
+      <button class="btn ghost block" id="posted">Ich habe es selbst gepostet</button></section>` : ''}
+    ${p.status === 'published' && p.permalink ? `<a class="btn soft block sec" href="${h(p.permalink)}" target="_blank" rel="noopener">Auf Instagram ansehen</a>` : ''}
+
+    <section class="sec"><div class="sec-head"><span class="kicker">Hook</span></div><p class="hook" style="margin:0">${h(p.hook)}</p></section>
+    <section class="sec"><div class="sec-head"><span class="kicker">Caption</span>${ready ? '<button class="linkbtn" id="editCap">Bearbeiten</button>' : ''}</div><div class="caption-box" id="cap">${h(p.caption)}</div></section>
+    <section class="sec"><div class="sec-head"><span class="kicker">Musik</span></div>
+      <p style="margin:0"><b>${h(p.music?.mood)}</b> · ${h(p.music?.genre)} · ${h(p.music?.bpm)} BPM</p>
+      <p class="small">${h(p.music?.reason)}</p>
+      <div class="chips">${(p.music?.searchTerms || []).map((t) => `<span class="chip peach">🔍 ${h(t)}</span>`).join('')}</div>
+      ${p.music?.examples?.length ? `<p class="small" style="margin-top:8px">Richtung: ${p.music.examples.map(h).join(' · ')}</p>` : ''}
+    </section>
+    <section class="sec"><div class="sec-head"><span class="kicker">Veröffentlichungsempfehlung</span></div>
+      <p style="margin:0"><b>${p.publish?.date ? h(fmtDate(p.publish.date)) : ''}, ${h(p.publish?.time)}</b></p><p class="small">${h(p.publish?.reason)}</p></section>
+    <dl class="facts sec">
+      <div><dt>Idee & Strategie</dt><dd>${h(p.concept)}</dd></div>
+      ${p.idea?.rationale ? `<div><dt>Warum dieser Beitrag</dt><dd>${h(p.idea.rationale)}</dd></div>` : ''}
+      ${p.idea?.audience ? `<div><dt>Zielgruppe</dt><dd>${h(p.idea.audience)}</dd></div>` : ''}
+      <div><dt>Schnitt & Gestaltung</dt><dd>${h(p.editorNotes)}</dd></div>
+    </dl>
+    ${p.media?.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Verwendetes Material</span></div><div class="grid3">${p.media.map((m) => `<div class="tile"><img loading="lazy" src="${h(m.thumb)}" alt="">${m.kind === 'video' ? '<span class="badge">Video</span>' : ''}</div>`).join('')}</div></section>` : ''}
+    ${p.feedback?.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Verlauf</span></div><ul class="journal">${p.feedback.map((f) => `<li><time>${h(rel(f.at))}</time><span>${h({ approve: 'Freigegeben', revise: 'Überarbeitung', discard: 'Verworfen' }[f.action] || f.action)}${f.comment ? `: „${h(f.comment)}“` : ''}</span></li>`).join('')}</ul></section>` : ''}
+  `, { back: '#/studio' });
+
+  let caption = p.caption;
+  $('#editCap')?.addEventListener('click', () => sheet(`<h2>Caption bearbeiten</h2><textarea id="c" style="min-height:300px;margin-top:12px">${h(caption)}</textarea><button class="btn primary block" id="ok" style="margin-top:12px">Übernehmen</button>`, (el, close) => {
+    $('#ok', el).onclick = () => { caption = $('#c', el).value; $('#cap').textContent = caption; close(); toast('Wird mit der Freigabe gespeichert'); };
+  }));
+  $('#approve')?.addEventListener('click', async () => { await api(`/api/posts/${p.id}/approve`, { body: { caption } }); toast('Freigegeben ✓'); viewPost(p.id); });
+  $('#revise')?.addEventListener('click', () => sheet('<h2>Was soll anders werden?</h2><p class="small">Ganz normal formulieren – z. B. „Hook ruhiger“, „mehr Details vom Druck“, „Caption kürzer“. Das Team überarbeitet und merkt sich, was dir wichtig ist.</p><textarea id="c" placeholder="Dein Feedback …"></textarea><button class="btn primary block" id="ok" style="margin-top:12px">Überarbeiten lassen</button>', (el, close) => {
+    $('#ok', el).onclick = async () => { try { await api(`/api/posts/${p.id}/revise`, { body: { comment: $('#c', el).value } }); close(); toast('Geht zurück in die Produktion'); location.hash = '#/studio/making'; } catch (e) { toast(e.message); } };
+  }));
+  $('#discard')?.addEventListener('click', () => sheet('<h2>Beitrag verwerfen</h2><p class="small">Optional: Warum? Das hilft dem Team.</p><textarea id="c"></textarea><button class="btn dark block" id="ok" style="margin-top:12px">Verwerfen</button>', (el, close) => {
+    $('#ok', el).onclick = async () => { await api(`/api/posts/${p.id}/discard`, { body: { reason: $('#c', el).value } }); close(); toast('Verworfen'); location.hash = '#/studio'; };
+  }));
+  $('#copy')?.addEventListener('click', async () => { await navigator.clipboard.writeText(p.caption); toast('Caption kopiert'); });
+  $('#posted')?.addEventListener('click', async () => { await api(`/api/posts/${p.id}/posted`, { body: {} }); toast('Als veröffentlicht markiert'); viewPost(p.id); });
+  $('#unschedule')?.addEventListener('click', async () => { await api(`/api/posts/${p.id}/schedule`, { body: { at: null } }); viewPost(p.id); });
+  $('#schedule')?.addEventListener('click', () => {
+    const def = p.publish?.date ? `${p.publish.date}T${p.publish.time || '18:30'}` : '';
+    sheet(`<h2>Automatisch veröffentlichen</h2><p class="small">Mit dieser Bestätigung erlaubst du dem Studio, genau diesen Beitrag zum gewählten Zeitpunkt auf Instagram zu veröffentlichen. Ohne Musik aus der Instagram-Bibliothek.</p><input type="datetime-local" id="at" value="${def}"><button class="btn primary block" id="ok" style="margin-top:12px">Veröffentlichung bestätigen</button>`, (el, close) => {
+      $('#ok', el).onclick = async () => { try { await api(`/api/posts/${p.id}/schedule`, { body: { at: new Date($('#at', el).value).toISOString() } }); close(); toast('Eingeplant'); viewPost(p.id); } catch (e) { toast(e.message, 4000); } };
+    });
+  });
+}
+
+// ----- Calendar -----
+async function viewCalendar() {
+  loading();
+  const c = await api('/api/calendar');
+  const byDay = {};
+  const add = (date, item) => { (byDay[date] ||= []).push(item); };
+  c.events.forEach((e) => add(e.date, { type: 'event', ...e }));
+  c.ideas.forEach((i) => add(i.plannedDate, { type: 'idea', ...i }));
+  c.published.forEach((p) => add(p.publishedAt.slice(0, 10), { type: 'published', ...p }));
+  const days = [];
+  const start = new Date(c.from);
+  for (let k = 0; k < 42; k++) days.push(isoDay(new Date(start.getTime() + k * 86400000)));
+  const today = isoDay();
+  let lastWeek = null;
+  const week = (d) => { const x = new Date(d); const day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); return isoDay(x); };
+  const planned = c.ideas.length;
+  shell(`
+    <section class="page-head"><div class="kicker">Redaktionsplan</div><h1 style="margin-top:8px">Die nächsten <em>sechs Wochen</em>.</h1>
+    <p class="lead">${planned ? `${planned} Beiträge eingeplant. ` : ''}Das Studio pflegt den Plan selbst: saisonale Anlässe, Abwechslung der Themen und ein ruhiger Rhythmus.</p></section>
+    <div class="agenda">${days.filter((d) => byDay[d] || d === today).map((d) => {
+      const wk = week(d);
+      const head = wk !== lastWeek ? `<div class="week">Woche ab ${h(fmtDate(wk, { day: 'numeric', month: 'long' }))}</div>` : '';
+      lastWeek = wk;
+      return `${head}<div class="day${d === today ? ' today' : ''}"><div class="date"><b>${new Date(d).getDate()}</b><span>${h(fmtDate(d, { weekday: 'short' }))}</span></div><div>
+        ${(byDay[d] || []).map((x) => x.type === 'event' ? `<div class="event">◆ ${h(x.name)}</div>`
+          : x.type === 'idea' ? `<a class="entry" href="${x.postId && ['ready', 'approved'].includes(x.status) ? `#/post/${x.postId}` : `#/radar/${x.id}`}">${x.thumbs?.[0] ? `<img src="${h(x.thumbs[0])}" alt="">` : '<img alt="">'}<div class="grow"><div style="font-family:var(--serif);font-size:16px;line-height:1.25">${h(x.title)}</div><div class="small">${FORMAT[x.format]} · ${h(x.plannedTime || '')} · <span style="color:${x.status === 'approved' ? 'var(--ok)' : x.status === 'ready' ? 'var(--raspberry)' : 'inherit'}">${STATUS[x.status]}</span></div></div></a>`
+            : `<a class="entry" href="#/post/${x.id}">${x.cover ? `<img src="${h(x.cover)}" alt="">` : ''}<div class="grow"><div style="font-family:var(--serif);font-size:16px">${h(x.title)}</div><div class="small">Veröffentlicht</div></div></a>`).join('') || '<span class="small">Heute</span>'}
+      </div></div>`;
+    }).join('')}</div>`);
+}
+
+// ----- More -----
+function viewMore() {
+  const items = [
+    ['#/library', 'Content Library', 'Alle Medien, automatisch verschlagwortet und gruppiert'],
+    ['#/insights', 'Insights', 'Performance, Learnings und Wachstum'],
+    ['#/ideas', 'Little Ideas', 'Spontane Gedanken und Sprachnotizen'],
+    ['#/assistant', 'Creative Assistant', 'Frag dein Team – mit Zugriff auf alles'],
+    ['#/settings', 'Einstellungen', 'Marke, Import, Instagram, Benachrichtigungen, Budget'],
+  ];
+  shell(`<section class="page-head"><div class="kicker">Studio</div><h1 style="margin-top:8px">Alles an <em>einem</em> Ort.</h1></section>
+    <div class="menu sec">${items.map(([href, t, d]) => `<a href="${href}"><div><h3>${t}</h3><p>${d}</p></div>${I.chev}</a>`).join('')}</div>`);
+}
+
+// ----- Library -----
+async function viewLibrary(params) {
+  loading();
+  const filter = params.get('filter') || 'all';
+  const q = params.get('q') || '';
+  const d = await api(`/api/library?filter=${encodeURIComponent(filter)}&q=${encodeURIComponent(q)}`);
+  const filters = { all: 'Alle', unused: 'Ungenutzt', video: 'Videos', pending: 'In Arbeit', restricted: 'Gesperrt' };
+  shell(`
+    <section class="page-head"><div class="kicker">Content Library</div><h1 style="margin-top:8px">${d.total} <em>Aufnahmen</em>.</h1></section>
+    <form id="sf" style="margin:12px 0"><input type="search" id="q" placeholder="Suchen: Weihnachtsmarkt, Lampe, Salzburg …" value="${h(q)}"></form>
+    <div class="chips" style="margin-bottom:16px">${Object.entries(filters).map(([k, v]) => `<a class="chip ${k === filter ? 'rasp' : ''}" href="#/library?filter=${k}" style="text-decoration:none">${v}</a>`).join('')}</div>
+    ${d.stories?.length && filter === 'all' && !q ? `<section><div class="sec-head"><span class="kicker">Stories</span><span class="small">${d.stories.length}</span></div>
+      <div class="scroller">${d.stories.map((s) => `<a class="story-card" href="#/library?q=${encodeURIComponent(s.title)}">${mosaic(s.thumbs)}<div class="kicker muted" style="margin-top:8px">${h(fmtShort(s.date))} · ${s.count}${s.unused ? ` · ${s.unused} ungenutzt` : ''}</div><b style="font-family:var(--serif);font-weight:500">${h(s.title)}</b></a>`).join('')}</div></section>` : ''}
+    <section class="sec">${d.items.length ? `<div class="grid3">${d.items.map((m) => `<button class="tile${m.restricted || m.excluded ? ' dim' : ''}" data-id="${m.id}">${m.thumb ? `<img loading="lazy" src="${h(m.thumb)}" alt="">` : ''}${m.kind === 'video' ? `<span class="badge">${m.duration ? `${Math.round(m.duration)} s` : 'Video'}</span>` : m.status !== 'analyzed' ? `<span class="badge">${m.status === 'error' ? 'Fehler' : 'wird analysiert'}</span>` : ''}${m.restricted ? '<span class="lock">gesperrt</span>' : m.used ? '<span class="lock" style="background:rgba(173,31,85,.8)">verwendet</span>' : ''}</button>`).join('')}</div>` : '<div class="empty"><h3>Nichts gefunden</h3></div>'}</section>`);
+  $('#sf').onsubmit = (e) => { e.preventDefault(); location.hash = `#/library?filter=${filter}&q=${encodeURIComponent($('#q').value)}`; };
+  $$('.tile[data-id]').forEach((t) => { t.onclick = () => mediaSheet(t.dataset.id); });
+}
+
+async function mediaSheet(id) {
+  const m = await api(`/api/media/${id}`);
+  const a = m.analysis || {};
+  sheet(`
+    ${m.kind === 'video' && m.original ? `<video src="${h(m.original)}" poster="${h(m.display)}" controls playsinline style="border-radius:14px;max-height:50vh;margin:0 auto"></video>` : `<img src="${h(m.display || m.thumb)}" style="border-radius:14px;max-height:50vh;margin:0 auto" alt="">`}
+    <div class="row between" style="margin-top:14px"><span class="kicker">${m.kind === 'video' ? 'Video' : 'Foto'} · ${m.takenAt ? h(fmtDate(m.takenAt, { day: 'numeric', month: 'long', year: 'numeric' })) : ''}</span>${m.story ? `<span class="chip">${h(m.story.title || '')}</span>` : ''}</div>
+    <p style="margin:10px 0">${h(m.description || (m.status === 'error' ? `Fehler: ${m.error}` : 'Wird noch analysiert …'))}</p>
+    <div class="chips">${(m.tags || []).map((t) => `<span class="chip">${h(t)}</span>`).join('')}</div>
+    ${a.quality ? `<dl class="facts"><div><dt>Qualität</dt><dd>${meter(a.quality)}</dd></div><div><dt>Content-Potenzial</dt><dd>${meter(a.contentPotential)}</dd></div>${a.videoMoments?.length ? `<div><dt>Starke Momente</dt><dd>${a.videoMoments.map((v) => `${v.t}s – ${h(v.description)}`).join('<br>')}</dd></div>` : ''}</dl>` : ''}
+    ${m.restrictedReason ? `<p class="card small" style="margin-top:14px"><b>Datenschutz:</b> zurückgehalten – ${h(m.restrictedReason)}.${m.released ? ' Von dir freigegeben.' : ''}</p>` : ''}
+    <div class="stack" style="margin-top:14px">
+      ${m.restrictedReason && m.restrictedReason !== 'Kind erkennbar' ? `<button class="btn soft block" id="rel">${m.released ? 'Wieder sperren' : 'Für Produktionen freigeben'}</button>` : ''}
+      <button class="btn ghost block" id="exc">${m.excluded ? 'Wieder verwenden' : 'Nie verwenden'}</button>
+      ${m.status === 'error' ? '<button class="btn soft block" id="retry">Erneut versuchen</button>' : ''}
+    </div>`, (el, close) => {
+    $('#rel', el)?.addEventListener('click', async () => { try { await api(`/api/media/${id}`, { method: 'PATCH', body: { released: !m.released } }); close(); route(); } catch (e) { toast(e.message); } });
+    $('#exc', el).onclick = async () => { await api(`/api/media/${id}`, { method: 'PATCH', body: { excluded: !m.excluded } }); close(); route(); };
+    $('#retry', el)?.addEventListener('click', async () => { await api(`/api/media/${id}`, { method: 'PATCH', body: { retry: true } }); close(); toast('Wird erneut verarbeitet'); });
+  });
+}
+
+// ----- Insights -----
+function sparkline(series) {
+  if (series.length < 2) return '<p class="small">Der Follower-Verlauf erscheint nach einigen Tagen mit verbundenem Instagram.</p>';
+  const vals = series.map((p) => p.count);
+  const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * 300},${70 - ((v - min) / span) * 60}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 300 80" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#AD1F55" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="row between small"><span>${h(fmtShort(series[0].date))}: ${min}</span><span>heute: ${vals.at(-1)}</span></div>`;
+}
+async function viewInsights() {
+  loading();
+  const d = await api('/api/insights');
+  const ms = d.metrics.filter((m) => m.reach != null);
+  const avg = (k) => (ms.length ? Math.round(ms.reduce((s, m) => s + (m[k] || 0), 0) / ms.length) : '–');
+  const followers = d.followers.at(-1)?.count ?? d.instagram.followers ?? '–';
+  const growth = d.followers.length > 7 ? d.followers.at(-1).count - d.followers.at(-8).count : null;
+  shell(`
+    <section class="page-head"><div class="kicker">Insights</div><h1 style="margin-top:8px">Was <em>wirkt</em> – und was das Team daraus macht.</h1></section>
+    ${!d.instagram.connected ? '<div class="card"><b>Instagram ist noch nicht verbunden.</b><p class="small" style="margin:6px 0 10px">Dann fließen Reichweite, Saves und Shares automatisch in die Strategie ein.</p><a class="btn soft sm" href="#/settings">Verbinden</a></div>' : ''}
+    <div class="stat sec"><div><b>${followers}</b><span>Follower${growth != null ? ` (${growth >= 0 ? '+' : ''}${growth} / 7 T.)` : ''}</span></div><div><b>${avg('reach')}</b><span>Ø Reichweite</span></div><div><b>${avg('saved')}</b><span>Ø Saves</span></div></div>
+    <section class="sec"><div class="sec-head"><span class="kicker">Wachstum</span>${d.instagram.connected ? '<button class="linkbtn" id="sync">Aktualisieren</button>' : ''}</div>${sparkline(d.followers)}</section>
+    <section class="sec"><div class="sec-head"><span class="kicker">Learnings</span><button class="linkbtn" id="addL">+ Eigene Regel</button></div>
+      <p class="small" style="margin-top:0">Daraus leitet das Team künftige Entscheidungen ab. Entferne, was nicht stimmt.</p>
+      ${d.learnings.length ? `<ul class="journal">${d.learnings.map((l) => `<li style="grid-template-columns:72px 1fr 24px"><time>${{ lisa: 'Von dir', performance: 'Daten', feedback: 'Feedback' }[l.source] || l.source}</time><span>${h(l.text)}</span><button class="linkbtn" data-del="${l.id}" aria-label="Entfernen">×</button></li>`).join('')}</ul>` : '<p class="small">Noch keine Learnings. Sie entstehen aus deinen Freigaben, Überarbeitungen und der Performance.</p>'}
+    </section>
+    <section class="sec"><div class="sec-head"><span class="kicker">Deine Entscheidungen</span></div><div class="stat"><div><b>${d.feedback.approved}</b><span>freigegeben</span></div><div><b>${d.feedback.revised}</b><span>überarbeitet</span></div><div><b>${d.feedback.discarded}</b><span>verworfen</span></div></div></section>
+    ${ms.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Letzte Beiträge</span></div><ul class="journal">${ms.slice(0, 15).map((m) => `<li style="grid-template-columns:64px 1fr"><time>${h(fmtDate(m.timestamp, { day: 'numeric', month: 'short' }))}</time><span><b>${h(m.post?.title || (m.caption || '').slice(0, 50))}</b><br><span class="small">Reichweite ${m.reach ?? '–'} · Views ${m.views ?? '–'} · Saves ${m.saved ?? '–'} · Shares ${m.shares ?? '–'} · Likes ${m.likes ?? '–'}</span></span></li>`).join('')}</ul></section>` : ''}
+    <section class="sec small"><div class="sec-head"><span class="kicker">KI-Kosten</span></div>
+      <div class="row between"><span>Dieser Monat</span><span>${d.usage.costEur.toFixed(2)} € von ${d.usage.limitEur} € (${d.usage.calls} Aufrufe)</span></div>
+      <div class="bar" style="margin-top:6px"><i style="width:${Math.min(100, (d.usage.costEur / Math.max(0.01, d.usage.limitEur)) * 100)}%"></i></div>
+      ${Object.entries(d.usage.byPurpose || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="row between" style="margin-top:6px"><span>${h(k)}</span><span>${(v / 1.08).toFixed(2)} €</span></div>`).join('')}
+    </section>`);
+  $('#sync')?.addEventListener('click', async () => { try { await api('/api/insights/sync', { body: {} }); viewInsights(); } catch (e) { toast(e.message); } });
+  $$('[data-del]').forEach((b) => { b.onclick = async () => { await api(`/api/learnings/${b.dataset.del}`, { method: 'DELETE' }); viewInsights(); }; });
+  $('#addL').onclick = () => sheet('<h2>Eigene Regel</h2><p class="small">z. B. „Keine Reels länger als 15 Sekunden“ oder „Weniger Emojis“.</p><textarea id="t"></textarea><button class="btn primary block" id="ok" style="margin-top:12px">Speichern</button>', (el, close) => {
+    $('#ok', el).onclick = async () => { await api('/api/learnings', { body: { text: $('#t', el).value } }); close(); viewInsights(); };
+  });
+}
+
+// ----- Little Ideas -----
+async function viewIdeas() {
+  loading();
+  const notes = await api('/api/notes');
+  shell(`
+    <section class="page-head"><div class="kicker">Little Ideas</div><h1 style="margin-top:8px">Gedanken, bevor sie <em>weg</em> sind.</h1></section>
+    <div class="card"><textarea id="txt" placeholder="Idee, Projekt, Beobachtung …" style="border:0;background:transparent;padding:0;min-height:80px"></textarea>
+      <div class="row between" style="margin-top:8px"><button class="rec" id="rec" aria-label="Sprachnotiz">${I.mic}</button><span class="small grow" id="recInfo"></span><button class="btn primary sm" id="save">Speichern</button></div></div>
+    <section class="sec">${notes.length ? notes.map((n) => `<div class="note"><div class="row between"><span class="small">${h(rel(n.createdAt))}${n.source === 'assistant' ? ' · vom Assistant' : ''}</span><button class="linkbtn" data-del="${n.id}">Löschen</button></div>${n.text ? `<p style="margin-top:4px">${h(n.text)}</p>` : ''}${n.audio ? `<audio controls preload="none" src="${h(n.audio)}"></audio>` : ''}</div>`).join('') : '<div class="empty"><p>Noch keine Notizen. Der Creative Assistant kennt alles, was du hier festhältst.</p></div>'}</section>`);
+  let recorder = null, chunks = [], blob = null, recog = null;
+  $('#rec').onclick = async () => {
+    if (recorder?.state === 'recording') { recorder.stop(); recog?.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const type = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/webm';
+      recorder = new MediaRecorder(stream, { mimeType: type });
+      chunks = [];
+      recorder.ondataavailable = (e) => chunks.push(e.data);
+      recorder.onstop = () => { blob = new Blob(chunks, { type }); stream.getTracks().forEach((t) => t.stop()); $('#rec').classList.remove('on'); $('#rec').innerHTML = I.mic; $('#recInfo').textContent = 'Sprachnotiz aufgenommen'; };
+      recorder.start();
+      $('#rec').classList.add('on'); $('#rec').innerHTML = I.stop; $('#recInfo').textContent = 'Aufnahme läuft …';
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SR) {
+        recog = new SR(); recog.lang = 'de-DE'; recog.continuous = true; recog.interimResults = false;
+        const base = $('#txt').value;
+        let said = '';
+        recog.onresult = (e) => { for (let k = e.resultIndex; k < e.results.length; k++) if (e.results[k].isFinal) said += e.results[k][0].transcript + ' '; $('#txt').value = (base ? base + '\n' : '') + said.trim(); };
+        try { recog.start(); } catch { /* not available in this context */ }
+      }
+    } catch (e) { toast('Mikrofon nicht verfügbar'); }
+  };
+  $('#save').onclick = async () => {
+    const text = $('#txt').value.trim();
+    if (!text && !blob) return;
+    const fd = new FormData();
+    fd.append('text', text);
+    if (blob) fd.append('audio', blob, blob.type.includes('mp4') ? 'note.m4a' : 'note.webm');
+    await api('/api/notes', { body: fd });
+    toast('Gespeichert');
+    viewIdeas();
+  };
+  $$('[data-del]').forEach((b) => { b.onclick = async () => { await api(`/api/notes/${b.dataset.del}`, { method: 'DELETE' }); viewIdeas(); }; });
+}
+
+// ----- Assistant -----
+async function viewAssistant() {
+  loading();
+  const msgs = await api('/api/assistant');
+  const bubble = (m) => `<div class="msg ${m.role}">${h(m.text)}${m.tools?.length ? `<span class="tools">✦ ${h([...new Set(m.tools)].join(', '))}</span>` : ''}</div>`;
+  shell(`
+    <section class="page-head"><div class="row between"><span class="kicker">Creative Assistant</span>${msgs.length ? '<button class="linkbtn" id="clear">Neu beginnen</button>' : ''}</div>
+    ${msgs.length ? '' : '<h1 style="margin-top:8px">Frag dein <em>Team</em>.</h1><p class="lead">Ich kenne dein Material, deine Ideen, den Plan, die Zahlen und deine Marke.</p><div class="chips" style="margin-top:14px"><button class="chip sug">Was könnten wir aus Salzburg machen?</button><button class="chip sug">Welche Fotos haben wir noch nie genutzt?</button><button class="chip sug">Wie liefen die letzten Reels?</button><button class="chip sug">Merke dir: keine Emojis in Hooks</button></div>'}</section>
+    <div class="chat" id="chat">${msgs.map(bubble).join('')}</div>
+    <div class="composer"><form id="f"><textarea id="t" rows="1" placeholder="Nachricht …"></textarea><button class="btn primary" aria-label="Senden">${I.send}</button></form></div>`, {});
+  const send = async (text) => {
+    if (!text.trim()) return;
+    const chat = $('#chat');
+    chat.insertAdjacentHTML('beforeend', bubble({ role: 'user', text }) + '<div class="msg assistant" id="typing"><span class="spinner" style="width:14px;height:14px"></span></div>');
+    window.scrollTo(0, document.body.scrollHeight);
+    $('#t').value = '';
+    try {
+      const r = await api('/api/assistant', { body: { text } });
+      $('#typing').outerHTML = bubble({ role: 'assistant', text: r.text, tools: r.tools });
+    } catch (e) { $('#typing').outerHTML = bubble({ role: 'assistant', text: e.message }); }
+    window.scrollTo(0, document.body.scrollHeight);
+  };
+  $('#f').onsubmit = (e) => { e.preventDefault(); send($('#t').value); };
+  $('#t').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); send($('#t').value); } });
+  $$('.sug').forEach((b) => { b.onclick = () => send(b.textContent); });
+  $('#clear')?.addEventListener('click', async () => { await api('/api/assistant', { method: 'DELETE' }); viewAssistant(); });
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+// ----- Settings -----
+async function viewSettings() {
+  loading();
+  const s = await api('/api/settings');
+  const b = s.brand;
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  shell(`
+    <section class="page-head"><div class="kicker">Einstellungen</div><h1 style="margin-top:8px">Dein <em>Studio</em>.</h1></section>
+
+    <section class="sec"><div class="sec-head"><span class="kicker">Medienimport vom iPhone</span></div>
+      <p style="margin-top:0">Lege in Fotos ein Album <b>„Studio“</b> an. Alles, was du dort hineinlegst, holt sich das Studio automatisch – nur dieses Album, sonst nichts.</p>
+      <ol class="steps small">
+        <li>Kurzbefehle-App → Automation → <b>Neue Automation</b> → <b>Tageszeit</b> (z. B. täglich 21:00, „Sofort ausführen“).</li>
+        <li>Aktion <b>Fotos suchen</b>: Album ist „Studio“, Hinzugefügt ist <i>in den letzten 2 Tagen</i>.</li>
+        <li>Aktion <b>Wiederholen mit jedem</b> → darin <b>Bild konvertieren</b> (JPEG, Metadaten behalten; nur für Fotos) → <b>Inhalte von URL abrufen</b>.</li>
+        <li>Bei „Inhalte von URL abrufen“: Methode <b>POST</b>, Header <code>Authorization</code> = <code>Bearer &lt;Token&gt;</code>, Hauptteil <b>Formular</b>, Feld <code>file</code> = Wiederholungsobjekt.</li>
+      </ol>
+      <p class="small">Doppelte Dateien erkennt das Studio selbst. Ausführliche Anleitung mit Teilen-Kurzbefehl: siehe <code>docs/iphone-kurzbefehl.md</code>.</p>
+      <button class="btn soft block" id="tok">Upload-Adresse & Token anzeigen</button>
+    </section>
+
+    <section class="sec"><div class="sec-head"><span class="kicker">Benachrichtigungen</span></div>
+      ${!standalone ? '<p class="small" style="margin-top:0">Auf dem iPhone funktionieren Benachrichtigungen, wenn die App über Teilen → <b>Zum Home-Bildschirm</b> installiert ist. Öffne sie dann von dort.</p>' : ''}
+      <div class="row"><button class="btn soft grow" id="push">${typeof Notification !== 'undefined' && Notification.permission === 'granted' && s.push.devices ? 'Aktiv – Test senden' : 'Benachrichtigungen aktivieren'}</button></div>
+      <p class="small">${s.push.devices} Gerät(e) verbunden.${!s.push.publicKey ? ' (Server: VAPID-Schlüssel fehlen.)' : ''}</p>
+    </section>
+
+    <section class="sec"><div class="sec-head"><span class="kicker">Instagram</span></div>
+      ${s.instagram.connected ? `<p style="margin-top:0">Verbunden als <b>@${h(s.instagram.username)}</b> · ${s.instagram.followers ?? '–'} Follower.</p><button class="btn ghost block" id="igOff">Trennen</button>`
+        : '<p class="small" style="margin-top:0">Für Insights und (optionale) automatische Veröffentlichung. Benötigt ein Creator- oder Business-Konto und einen Zugangstoken aus der Meta-App (Anleitung: <code>docs/instagram.md</code>). Der Token wird verschlüsselt gespeichert.</p><input type="password" id="igTok" placeholder="Instagram Access Token"><button class="btn soft block" id="igOn" style="margin-top:10px">Verbinden</button>'}
+      <p class="small">Veröffentlicht wird nie ohne deine ausdrückliche Bestätigung pro Beitrag.</p>
+    </section>
+
+    <section class="sec"><div class="sec-head"><span class="kicker">Marke & Stimme</span></div>
+      <div class="stack">
+        <label class="field"><span>Stimme</span><textarea id="voice">${h(b.voice)}</textarea></label>
+        <label class="field"><span>Content-Säulen (eine pro Zeile)</span><textarea id="pillars">${h(b.pillars.join('\n'))}</textarea></label>
+        <label class="field"><span>Zielgruppe</span><textarea id="audience" style="min-height:80px">${h(b.audience)}</textarea></label>
+        <label class="field"><span>Fokus-Themen (eine pro Zeile)</span><textarea id="focus" style="min-height:90px">${h(b.focusThemes.join('\n'))}</textarea></label>
+        <label class="field"><span>Harte Regeln</span><textarea id="rules">${h(b.rules)}</textarea></label>
+        <label class="field"><span>Weitere Hinweise fürs Team</span><textarea id="extra" placeholder="z. B. Hintergründe, die das Team wissen sollte">${h(b.extraNotes)}</textarea></label>
+        <button class="btn primary block" id="saveBrand">Marke speichern</button>
+      </div>
+    </section>
+
+    <section class="sec"><div class="sec-head"><span class="kicker">Kosten & Produktion</span></div>
+      <div class="stack">
+        <label class="field"><span>Monatliches KI-Budget (€) – harte Obergrenze</span><input type="number" id="budget" min="0" max="500" step="1" value="${s.budget.monthlyEur}"></label>
+        <label class="field"><span>Max. Beiträge, die gleichzeitig auf dich warten</span><input type="number" id="maxReady" min="1" max="10" value="${s.production.maxReady}"></label>
+        <button class="btn soft block" id="saveCost">Speichern</button>
+        <p class="small">Modelle: Strategie & Produktion ${h(s.models.strategy)}, Bildanalyse ${h(s.models.analysis)}. Frequenz: ${s.production.postsPerWeek} Beiträge pro Woche.</p>
+      </div>
+    </section>
+
+    <section class="sec"><button class="btn ghost block" id="logout">Abmelden</button></section>`);
+
+  $('#tok').onclick = async () => { const t = await api('/api/settings/upload-token'); sheet(`<h2>Upload für Kurzbefehle</h2><p class="small">URL</p><code class="token">${h(t.url)}</code><p class="small">Header „Authorization“</p><code class="token">Bearer ${h(t.token)}</code><div class="actions two" style="margin-top:14px"><button class="btn soft" id="cu">URL kopieren</button><button class="btn soft" id="ct">Header kopieren</button></div>`, (el) => { $('#cu', el).onclick = () => navigator.clipboard.writeText(t.url).then(() => toast('Kopiert')); $('#ct', el).onclick = () => navigator.clipboard.writeText(`Bearer ${t.token}`).then(() => toast('Kopiert')); }); };
+  $('#push').onclick = () => enablePush(s.push.publicKey);
+  $('#igOn')?.addEventListener('click', async () => { try { await api('/api/instagram/connect', { body: { token: $('#igTok').value } }); toast('Instagram verbunden'); viewSettings(); } catch (e) { toast(e.message, 5000); } });
+  $('#igOff')?.addEventListener('click', async () => { await api('/api/instagram', { method: 'DELETE' }); viewSettings(); });
+  $('#saveBrand').onclick = async () => {
+    await api('/api/settings/brand', { method: 'PUT', body: { voice: $('#voice').value, pillars: $('#pillars').value.split('\n').map((x) => x.trim()).filter(Boolean), audience: $('#audience').value, focusThemes: $('#focus').value.split('\n').map((x) => x.trim()).filter(Boolean), rules: $('#rules').value, extraNotes: $('#extra').value } });
+    toast('Marke gespeichert');
+  };
+  $('#saveCost').onclick = async () => { await api('/api/settings/budget', { method: 'PUT', body: { monthlyEur: $('#budget').value } }); await api('/api/settings/production', { method: 'PUT', body: { maxReady: $('#maxReady').value } }); toast('Gespeichert'); };
+  $('#logout').onclick = async () => { await api('/api/logout', { body: {} }); renderLogin(); };
+}
+
+async function enablePush(publicKey) {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('Bitte die App über „Zum Home-Bildschirm“ installieren und von dort öffnen.');
+    if (!publicKey) throw new Error('Server ist noch nicht für Push konfiguriert.');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Benachrichtigungen wurden nicht erlaubt.');
+    const reg = await navigator.serviceWorker.ready;
+    const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((publicKey.length + 3) % 4)), (c) => c.charCodeAt(0));
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+    await api('/api/push/subscribe', { body: sub.toJSON() });
+    const r = await api('/api/push/test', { body: {} });
+    toast(r.sent ? 'Test-Benachrichtigung gesendet' : 'Gespeichert');
+  } catch (e) { toast(e.message, 5000); }
+}
+
+// ---------- login ----------
+function renderLogin() {
+  app.innerHTML = `<div class="login">
+    <div class="kicker">lisa.be.kind</div>
+    <h1 style="margin:10px 0 6px">Little <em>Creative</em> Studio</h1>
+    <p class="lead" style="margin-bottom:28px">The creative home of lisa.be.kind</p>
+    <form id="lf" class="stack"><input type="password" id="pw" placeholder="Passwort" autocomplete="current-password" required><button class="btn primary block">Öffnen</button></form></div>`;
+  $('#lf').onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api('/api/login', { body: { password: $('#pw').value } }); route(); } catch (err) { toast(err.message); }
+  };
+}
+
+// ---------- router ----------
+async function route() {
+  const raw = location.hash.replace(/^#/, '') || '/';
+  const [path, qs] = raw.split('?');
+  const params = new URLSearchParams(qs || '');
+  const parts = path.split('/').filter(Boolean);
+  try {
+    switch (parts[0]) {
+      case undefined: return await viewToday();
+      case 'radar': return await viewRadar(parts[1]);
+      case 'studio': return await viewStudio(parts[1] || 'ready');
+      case 'post': return await viewPost(parts[1]);
+      case 'calendar': return await viewCalendar();
+      case 'more': return viewMore();
+      case 'library': return await viewLibrary(params);
+      case 'insights': return await viewInsights();
+      case 'ideas': return await viewIdeas();
+      case 'assistant': return await viewAssistant();
+      case 'settings': return await viewSettings();
+      default: return await viewToday();
+    }
+  } catch (e) {
+    if (e.message !== 'Bitte anmelden') shell(`<div class="empty"><h3>Das hat nicht geklappt</h3><p>${h(e.message)}</p><button class="btn soft" onclick="location.reload()">Neu laden</button></div>`);
+  }
+}
+
+window.addEventListener('hashchange', route);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+(async () => {
+  const s = await fetch('/api/session').then((r) => r.json()).catch(() => ({}));
+  if (s.authenticated) route(); else renderLogin();
+})();
