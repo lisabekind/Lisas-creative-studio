@@ -1,154 +1,149 @@
-// Claude API wrapper: structured JSON calls, usage ledger and a hard monthly budget.
-import Anthropic from '@anthropic-ai/sdk';
+// KI-Aufgaben ohne API-Kosten: Statt die (separat abgerechnete) Claude API
+// aufzurufen, legt die Pipeline jede KI-Aufgabe als Auftrag ab
+// (work/requests/<id>/task.md + Bilder + schema.json). Die geplante
+// Claude-Code-Aufgabe (im Claude-Pro-Abo enthalten) bearbeitet diese
+// Aufträge selbst, schreibt die Antwort und startet die Pipeline erneut.
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
 import { config } from '../config.js';
 import { db, now } from '../db.js';
+import { validate } from './validate.js';
 
-// USD per million tokens (input, output, cache read). Cache writes bill 1.25x input.
-const PRICES = {
-  'claude-opus-5-5': { in: 4, out: 20, cacheRead: 0.2 },
-  'claude-opus-5': { in: 5, out: 25, cacheRead: 0.5 },
-  'claude-opus-4-8': { in: 5, out: 25, cacheRead: 0.5 },
-  'claude-sonnet-5-5': { in: 2, out: 10, cacheRead: 0.1 },
-  'claude-sonnet-5': { in: 2, out: 10, cacheRead: 0.2 },
-  'claude-haiku-5-5': { in: 0.1, out: 0.5, cacheRead: 0.01 },
-};
-const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-
-export class BudgetExceededError extends Error {
-  constructor(spent, limit) {
-    super(`Monatliches KI-Budget erreicht (${spent.toFixed(2)} € von ${limit.toFixed(2)} €)`);
-    this.code = 'BUDGET';
-    this.status = 402;
-  }
-}
-export class AiRefusalError extends Error {
-  constructor(details) { super(`KI hat die Anfrage abgelehnt${details ? `: ${details}` : ''}`); this.code = 'REFUSAL'; }
+export class PendingAiError extends Error {
+  constructor(id) { super(`KI-Auftrag ${id} wartet auf Bearbeitung`); this.code = 'PENDING'; this.id = id; }
 }
 
-let client = null;
 let stub = null; // test hook only
+export const touched = new Set();
 export function setAiStub(fn) { stub = fn; }
 
-function getClient() {
-  if (!client) client = new Anthropic(); // reads ANTHROPIC_API_KEY
-  return client;
-}
-
+const workDir = () => path.join(config.dataDir, 'work');
+export const requestsDir = () => path.join(workDir(), 'requests');
+export const responsesDir = () => path.join(workDir(), 'responses');
+import crypto from 'node:crypto';
+const safeId = (key) => {
+  const clean = key.replace(/[^a-zA-Z0-9_.-]+/g, '_');
+  if (clean.length <= 80) return clean;
+  return `${clean.slice(0, 40)}_${crypto.createHash('sha1').update(key).digest('hex').slice(0, 12)}`;
+};
 const monthKey = (d = new Date()) => d.toISOString().slice(0, 7);
 
-export function budgetLimitEur() {
-  const s = db.get('settings', 'budget');
-  return Number(s?.monthlyEur ?? config.monthlyBudgetEur);
+function record(purpose) {
+  const id = monthKey();
+  const u = db.get('usage', id) || { id, calls: 0, byPurpose: {} };
+  u.calls += 1;
+  u.byPurpose[purpose] = (u.byPurpose[purpose] || 0) + 1;
+  u.lastCallAt = now();
+  db.put('usage', u);
 }
 
 export function usageThisMonth() {
-  const u = db.get('usage', monthKey()) || { id: monthKey(), costUsd: 0, calls: 0, byPurpose: {} };
-  return { ...u, costEur: u.costUsd / config.usdPerEur, limitEur: budgetLimitEur() };
-}
-
-export function remainingBudgetEur() {
-  const u = usageThisMonth();
-  return u.limitEur - u.costEur;
-}
-
-function costOf(model, usage) {
-  const p = PRICES[model] || PRICES['claude-opus-5-5'];
-  const input = usage.input_tokens || 0;
-  const cacheW = usage.cache_creation_input_tokens || 0;
-  const cacheR = usage.cache_read_input_tokens || 0;
-  const out = usage.output_tokens || 0;
-  return (input * p.in + cacheW * p.in * 1.25 + cacheR * p.cacheRead + out * p.out) / 1e6;
-}
-
-function record(model, usage, purpose) {
-  const id = monthKey();
-  const u = db.get('usage', id) || { id, costUsd: 0, calls: 0, byPurpose: {} };
-  const c = costOf(model, usage);
-  u.costUsd += c;
-  u.calls += 1;
-  u.byPurpose[purpose] = (u.byPurpose[purpose] || 0) + c;
-  u.lastCallAt = now();
-  db.put('usage', u);
-  return c;
+  return db.get('usage', monthKey()) || { id: monthKey(), calls: 0, byPurpose: {} };
 }
 
 export function imageBlock(buffer, mediaType = 'image/jpeg') {
   return { type: 'image', source: { type: 'base64', media_type: mediaType, data: buffer.toString('base64') } };
 }
 
-/**
- * Ask Claude for a JSON object matching `schema`.
- * @param {object} o
- * @param {string} o.purpose  label for the cost ledger
- * @param {string} o.system   system prompt (stable → cached)
- * @param {Array|string} o.content user content blocks
- * @param {object} o.schema   JSON schema of the answer
- * @param {'low'|'medium'|'high'|'xhigh'|'max'} [o.effort]
- * @param {string} [o.model]
- */
-export async function aiJson({ purpose, system, content, schema, effort = 'medium', model, maxTokens = 16000 }) {
-  model = model || config.modelStrategy;
-  const remaining = remainingBudgetEur();
-  if (remaining <= 0) {
-    const u = usageThisMonth();
-    throw new BudgetExceededError(u.costEur, u.limitEur);
+async function writeRequest(id, { purpose, system, content, schema }) {
+  const dir = path.join(requestsDir(), id);
+  if (fs.existsSync(path.join(dir, 'task.md'))) return;
+  await fsp.mkdir(dir, { recursive: true });
+  const parts = [];
+  let n = 0;
+  for (const block of typeof content === 'string' ? [{ type: 'text', text: content }] : content) {
+    if (block.type === 'text') parts.push(block.text);
+    else if (block.type === 'image') {
+      n++;
+      const file = `img-${String(n).padStart(2, '0')}.jpg`;
+      await fsp.writeFile(path.join(dir, file), Buffer.from(block.source.data, 'base64'));
+      parts.push(`[Bild ${n}: ${path.join('work/requests', id, file)}]`);
+    }
   }
+  const md = `# KI-Auftrag: ${purpose}
 
-  if (stub || config.aiProvider === 'stub') {
-    if (!stub) throw new Error('AI_PROVIDER=stub without registered stub');
-    const out = await stub({ purpose, system, content, schema });
-    record(model, { input_tokens: 1000, output_tokens: 200 }, purpose);
-    return out;
-  }
+ID: ${id}
 
-  const response = await getClient().beta.messages.create({
-    model,
-    max_tokens: maxTokens,
-    betas: [FALLBACK_BETA],
-    fallbacks: 'default',
-    cache_control: { type: 'ephemeral' },
-    system,
-    output_config: { effort, format: { type: 'json_schema', schema } },
-    messages: [{ role: 'user', content: typeof content === 'string' ? [{ type: 'text', text: content }] : content }],
-  });
+So bearbeitest du ihn: Lies die Rolle und den Auftrag. Sieh dir jedes genannte Bild mit dem Read-Werkzeug an.
+Schreibe danach genau ein JSON-Objekt, das dem Schema in schema.json entspricht, in eine Datei und reiche es ein mit:
+\`node <app>/src/cli.js answer ${id} <datei.json>\`
 
-  record(response.model || model, response.usage || {}, purpose);
+## Rolle (System)
+${system}
 
-  if (response.stop_reason === 'refusal') {
-    throw new AiRefusalError(response.stop_details?.explanation);
-  }
-  if (response.stop_reason === 'max_tokens') {
-    throw new Error(`KI-Antwort abgeschnitten (${purpose}) – max_tokens erhöhen`);
-  }
-  const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-  return JSON.parse(text);
+## Auftrag
+${parts.join('\n\n')}
+`;
+  await fsp.writeFile(path.join(dir, 'task.md'), md);
+  await fsp.writeFile(path.join(dir, 'schema.json'), JSON.stringify(schema, null, 2));
+  await fsp.writeFile(path.join(dir, 'meta.json'), JSON.stringify({ id, purpose, createdAt: now(), images: n }));
 }
 
-/** Free-form chat turn with tools (Creative Assistant). Returns the raw response. */
-export async function aiChat({ system, messages, tools, effort = 'medium', model }) {
-  model = model || config.modelStrategy;
-  if (remainingBudgetEur() <= 0) {
-    const u = usageThisMonth();
-    throw new BudgetExceededError(u.costEur, u.limitEur);
-  }
+/**
+ * Liefert die Antwort zu einem KI-Auftrag oder legt den Auftrag an und wirft PendingAiError.
+ * @param {object} o
+ * @param {string} o.key  stabiler, eindeutiger Schlüssel (z. B. "analyse:m_1,m_2")
+ */
+export async function aiJson({ purpose, key, system, content, schema }) {
   if (stub || config.aiProvider === 'stub') {
-    const out = await stub({ purpose: 'assistant', system, messages, tools });
-    record(model, { input_tokens: 1000, output_tokens: 200 }, 'assistant');
-    return out;
+    if (!stub) throw new Error('AI_PROVIDER=stub ohne registrierten Stub');
+    record(purpose);
+    return stub({ purpose, system, content, schema });
   }
-  const response = await getClient().beta.messages.create({
-    model,
-    max_tokens: 16000,
-    betas: [FALLBACK_BETA],
-    fallbacks: 'default',
-    cache_control: { type: 'ephemeral' },
-    system,
-    tools,
-    output_config: { effort },
-    messages,
-  });
-  record(response.model || model, response.usage || {}, 'assistant');
-  return response;
+  if (!key) throw new Error(`aiJson(${purpose}) ohne key`);
+  const id = safeId(key);
+  touched.add(id);
+  const resp = path.join(responsesDir(), `${id}.json`);
+  if (fs.existsSync(resp)) {
+    const data = JSON.parse(await fsp.readFile(resp, 'utf8'));
+    await fsp.rm(resp, { force: true });
+    await fsp.rm(path.join(requestsDir(), id), { recursive: true, force: true });
+    record(purpose);
+    return data;
+  }
+  await writeRequest(id, { purpose, system, content, schema });
+  throw new PendingAiError(id);
+}
+
+/** Antwort einreichen (vom Routine-Agenten über die CLI genutzt). */
+export async function submitAnswer(id, json) {
+  const dir = path.join(requestsDir(), id);
+  const schema = JSON.parse(await fsp.readFile(path.join(dir, 'schema.json'), 'utf8'));
+  const errors = validate(json, schema);
+  if (errors.length) return { ok: false, errors };
+  await fsp.mkdir(responsesDir(), { recursive: true });
+  await fsp.writeFile(path.join(responsesDir(), `${id}.json`), JSON.stringify(json));
+  return { ok: true };
+}
+
+/** Remove requests that no step asked for in this run (stale keys).
+ *  Answered requests are kept for 3 days in case their step was skipped. */
+export async function pruneUntouched() {
+  try {
+    for (const id of await fsp.readdir(requestsDir())) {
+      if (touched.has(id)) continue;
+      const resp = path.join(responsesDir(), `${id}.json`);
+      if (fs.existsSync(resp) && Date.now() - fs.statSync(resp).mtimeMs < 3 * 86400000) continue;
+      await fsp.rm(path.join(requestsDir(), id), { recursive: true, force: true });
+      await fsp.rm(path.join(responsesDir(), `${id}.json`), { force: true });
+    }
+  } catch { /* none */ }
+}
+
+export async function pendingTasks() {
+  try {
+    const ids = await fsp.readdir(requestsDir());
+    const out = [];
+    for (const id of ids.sort()) {
+      if (fs.existsSync(path.join(responsesDir(), `${id}.json`))) continue;
+      try {
+        const meta = JSON.parse(await fsp.readFile(path.join(requestsDir(), id, 'meta.json'), 'utf8'));
+        out.push({ ...meta, task: path.join(requestsDir(), id, 'task.md') });
+      } catch { /* incomplete */ }
+    }
+    return out;
+  } catch { return []; }
 }
 
 // Helper to build strict JSON schemas compactly.

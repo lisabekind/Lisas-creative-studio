@@ -1,5 +1,5 @@
 // "Today": a personal daily briefing written by the studio.
-import { aiJson, S, usageThisMonth } from '../ai/claude.js';
+import { aiJson, S } from '../ai/claude.js';
 import { brandBrief } from '../brand.js';
 import { config } from '../config.js';
 import { db, now } from '../db.js';
@@ -16,6 +16,7 @@ export async function writeBriefing() {
 
   const res = await aiJson({
     purpose: 'briefing',
+    key: `briefing-${today}`,
     system: `Du schreibst als Little Creative Studio (Lisas Social-Media-Team) das tägliche Briefing für Lisa. Ton: warm, knapp, konkret, wie eine gute Kollegin. Keine Floskeln, keine Übertreibung. Du duzt Lisa.\n\n${brandBrief()}`,
     content: `Heute: ${today}
 Neue Medien seit gestern: ${newMedia}
@@ -24,7 +25,6 @@ Freigegeben, aber noch nicht eingeplant: ${approvedUnposted.map((p) => p.title).
 Als Nächstes geplant: ${planned.map((i) => `${i.plannedDate} ${i.title}`).join('; ') || 'nichts'}
 Anstehende Anlässe: ${events.map((e) => `${e.date} ${e.name}`).join('; ')}
 Aktivität des Teams: ${recent.map((a) => a.text).join(' | ')}
-KI-Budget: ${usageThisMonth().costEur.toFixed(2)} € von ${usageThisMonth().limitEur} €
 
 Schreibe das Briefing.`,
     schema: S.obj({

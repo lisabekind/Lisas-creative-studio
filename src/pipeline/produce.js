@@ -2,6 +2,7 @@
 // typography, caption, music and timing; then the renderer builds the assets.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { aiJson, imageBlock, S } from '../ai/claude.js';
 import { brandBrief } from '../brand.js';
 import { db, newId, now, logActivity } from '../db.js';
@@ -122,6 +123,7 @@ Verwende nur die Medien M1–M${media.length}. ${format === 'reel' ? 'Bei Videos
   });
   const plan = await aiJson({
     purpose: format === 'reel' ? 'produktion-reel' : 'produktion-carousel',
+    key: `produce-${post.id}-v${(post.version || 0) + 1}`,
     system: DIRECTOR(),
     content,
     schema: format === 'reel' ? REEL_SCHEMA : CAROUSEL_SCHEMA,
@@ -134,8 +136,14 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(v) ? v : a));
 
 async function localFile(m, dir, cache) {
   if (cache.has(m.id)) return cache.get(m.id);
-  const key = m.kind === 'video' ? m.originalKey : m.displayKey;
-  const f = await storage.toFile(key, path.join(dir, 'src', `${m.id}${path.extname(key)}`));
+  let f;
+  if (m.kind === 'video') f = await storage.toFile(m.originalKey, path.join(dir, 'src', `${m.id}${path.extname(m.originalKey)}`));
+  else {
+    // re-encode as baseline JPEG: ffmpeg's decoder rejects some mozjpeg files
+    f = path.join(dir, 'src', `${m.id}.jpg`);
+    await fsp.mkdir(path.dirname(f), { recursive: true });
+    await sharp(await storage.get(m.displayKey)).jpeg({ quality: 95, mozjpeg: false }).toFile(f);
+  }
   cache.set(m.id, f);
   return f;
 }
@@ -191,8 +199,8 @@ export async function produce(ideaId, { postId } = {}) {
   if (!post) {
     post = db.put('posts', { id: newId('p_'), ideaId, title: idea.title, format: idea.format, status: 'in_making', step: 'Material auswählen', version: 0, feedback: [] });
     db.patch('ideas', ideaId, { status: 'producing', postId: post.id });
-  } else {
-    db.patch('posts', post.id, { status: 'in_making', step: 'Überarbeitung' });
+  } else if (post.status !== 'in_making') {
+    db.patch('posts', post.id, { status: post.revisionRequest ? 'revising' : 'in_making', step: 'Überarbeitung' });
   }
   await db.flush();
 
@@ -223,14 +231,18 @@ export async function produce(ideaId, { postId } = {}) {
     const updated = db.patch('posts', post.id, {
       status: 'ready', step: null, version, title: plan.title, hook: plan.hook, concept: plan.concept,
       caption: plan.caption, hashtags, music: plan.music, publish: plan.publish, editorNotes: plan.editorNotes,
-      plan, assets, mediaIds: out.mediaIds, revisionRequest: null, producedAt: now(), error: null,
+      plan, assets, mediaIds: out.mediaIds, revisionRequest: null, producedAt: now(), error: null, pendingTask: null,
       history: [...(post.history || []), ...(post.assets ? [{ version: post.version, assets: post.assets, caption: post.caption, at: post.producedAt }] : [])],
     });
     db.patch('ideas', ideaId, { status: 'ready' });
     logActivity('ready', `Fertig zur Freigabe: ${plan.title} (${idea.format === 'reel' ? 'Reel' : 'Carousel'}${version > 1 ? `, Version ${version}` : ''})`, { postId: post.id });
-    await notify({ title: version > 1 ? 'Überarbeitung fertig' : 'Neuer Beitrag fertig', body: `${plan.title} wartet auf deine Freigabe.`, url: `/#/post/${post.id}` });
+    await notify({ title: version > 1 ? 'Überarbeitung fertig' : 'Neuer Beitrag fertig', body: `${plan.title} wartet auf deine Freigabe.`, url: `./#/post/${post.id}` });
     return updated;
   } catch (e) {
+    if (e.code === 'PENDING') {
+      db.patch('posts', post.id, { status: post.revisionRequest ? 'revising' : 'in_making', step: 'Regie & Schnittplan (Claude)', pendingTask: e.id });
+      throw e;
+    }
     console.error('[produce]', e);
     if (post.version > 0) {
       // A failed revision keeps the previous version reviewable.
@@ -249,6 +261,8 @@ export async function produce(ideaId, { postId } = {}) {
 
 export function nextToProduce() {
   const waiting = db.count('posts', (p) => ['ready', 'in_making'].includes(p.status));
+  const started = db.find('posts', (p) => p.status === 'in_making')[0];
+  if (started) return { ideaId: started.ideaId, postId: started.id };
   const revision = db.find('posts', (p) => p.status === 'revising')[0];
   if (revision) return { ideaId: revision.ideaId, postId: revision.id };
   if (waiting >= Number(db.setting('production').maxReady || 4)) return null;

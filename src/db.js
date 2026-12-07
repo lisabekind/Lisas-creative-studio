@@ -1,6 +1,5 @@
 // Tiny document store. Collections live in memory and are persisted as JSON
-// files (local disk or Cloud Storage). Designed for a single Cloud Run
-// instance (max-instances=1): no database server, no idle cost.
+// files in the data repository (db/<name>.json), which the app reads directly.
 import crypto from 'node:crypto';
 import { storage } from './storage.js';
 
@@ -9,7 +8,7 @@ export const COLLECTIONS = [
   'feedback', 'activity', 'chat', 'settings', 'usage', 'pushSubs', 'metrics',
 ];
 
-const state = new Map(); // name -> { docs: Map, generation, dirty }
+const state = new Map(); // name -> { docs: Map, dirty }
 let loaded = false;
 let flushing = Promise.resolve();
 
@@ -19,10 +18,10 @@ export const now = () => new Date().toISOString();
 async function load() {
   if (loaded) return;
   await Promise.all(COLLECTIONS.map(async (name) => {
-    const { data, generation } = await storage.readJson(`db/${name}.json`);
+    const { data } = await storage.readJson(`db/${name}.json`);
     const docs = new Map();
     for (const d of data || []) docs.set(d.id, d);
-    state.set(name, { docs, generation, dirty: false });
+    state.set(name, { docs, dirty: !data }); // create missing files so the app finds every collection
   }));
   loaded = true;
 }
@@ -83,30 +82,19 @@ export const db = {
   saveSetting(id, value) { return this.put('settings', { ...value, id }); },
 
   async flush() {
-    // Serialise flushes so generations stay consistent.
     flushing = flushing.then(async () => {
       for (const [name, c] of state) {
         if (!c.dirty) continue;
         c.dirty = false;
-        const docs = [...c.docs.values()];
-        try {
-          c.generation = await storage.writeJson(`db/${name}.json`, docs, c.generation);
-        } catch (e) {
-          if (e.code === 412) {
-            // Another instance wrote meanwhile (e.g. during a deploy). Merge: theirs + ours, ours wins.
-            console.warn(`[db] concurrent write on ${name}, merging`);
-            const { data, generation } = await storage.readJson(`db/${name}.json`);
-            for (const d of data || []) if (!c.docs.has(d.id)) c.docs.set(d.id, d);
-            c.generation = await storage.writeJson(`db/${name}.json`, [...c.docs.values()], generation);
-          } else {
-            c.dirty = true;
-            throw e;
-          }
-        }
+        try { await storage.writeJson(`db/${name}.json`, [...c.docs.values()]); }
+        catch (e) { c.dirty = true; throw e; }
       }
     }).catch((e) => console.error('[db] flush failed', e));
     return flushing;
   },
+
+  // tests only
+  reset() { state.clear(); loaded = false; },
 };
 
 // Activity log shown in "In the making" and Today.

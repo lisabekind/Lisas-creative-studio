@@ -1,27 +1,15 @@
-# Instagram verbinden
+# Instagram-Insights (optional, kostenlos)
 
-Die Verbindung ist optional. Ohne sie produziert das Studio trotzdem alles. Du lädst Video oder Slides
-und die Caption aus der App und postest selbst. Mit Verbindung kommen hinzu:
+Das Studio liest Reichweite, Views, Saves, Shares und Follower und lernt daraus.
+Es **veröffentlicht nie selbst**: Du gibst frei und postest in Instagram, mit Musik aus der Instagram-Bibliothek.
 
-- **Insights**: Reichweite, Views, Saves, Shares und Follower fließen täglich in die Learnings und damit in die Strategie.
-- **Automatisches Veröffentlichen**: nur für Beiträge, die du freigegeben **und** einzeln mit Zeitpunkt bestätigt hast.
+1. Stelle dein Instagram-Konto auf **Creator** oder **Business** um (Instagram → Einstellungen → Kontotyp).
+2. Lege unter developers.facebook.com eine App an (Typ „Business“) und füge das Produkt **Instagram** („API setup with Instagram login“) hinzu.
+3. Erzeuge dort für dein Konto einen **Zugriffstoken**. Er hält 60 Tage, danach musst du ihn erneuern.
+   Lesende Berechtigungen reichen: `instagram_business_basic`, `instagram_business_manage_insights`.
+4. Trage den Token **nicht** in die App oder ein Repository ein, sondern in die Cloud-Umgebung der Studio-Aufgabe:
+   - Speichere ihn auf claude.ai/code → Umgebung des Studio-Laufs → als Geheimnis bzw. Umgebungsvariable `INSTAGRAM_TOKEN`.
+   - Erlaube den Host `graph.instagram.com` im Netzwerkzugriff.
+5. Ab dem nächsten Studio-Lauf erscheinen Zahlen unter **Mehr → Insights**.
 
-> Hinweis zu Musik: Über die offizielle API lassen sich keine Titel aus der Instagram-Musikbibliothek
-> anhängen. Reels mit Musik postest du am besten selbst. Die Musikempfehlung inkl. Suchbegriffe steht im Beitrag.
-
-## Voraussetzungen
-- Instagram-Konto als **Creator** oder **Business** (Instagram → Einstellungen → Kontotyp).
-
-## Token erzeugen (einmalig, ca. 10 Minuten am Mac/iPad)
-1. developers.facebook.com → **Meine Apps** → **App erstellen** → Anwendungsfall
-   **„Instagram-API verwalten (Messaging und Content)“** bzw. *Instagram API with Instagram Login*.
-2. In der App: **Instagram → API-Einrichtung mit Instagram-Login**.
-3. Unter *Zugangstoken generieren* das Konto **lisa.be.kind** hinzufügen und anmelden.
-   Berechtigungen: `instagram_business_basic`, `instagram_business_content_publish`, `instagram_business_manage_insights`.
-4. **Token generieren** und kopieren (langlebiger Token, 60 Tage).
-5. Studio-App → Mehr → Einstellungen → Instagram → Token einfügen → **Verbinden**.
-
-Der Token wird mit AES-256-GCM verschlüsselt gespeichert und vom Studio wöchentlich automatisch
-verlängert. Trennen ist jederzeit in den Einstellungen möglich.
-
-Für ein eigenes Konto braucht die Meta-App **keine App-Prüfung**. Du bist als Admin/Tester eingetragen.
+Beiträge, die du als „selbst gepostet“ markierst, ordnet das Studio automatisch zu. Dafür vergleicht es den Anfang der Caption.

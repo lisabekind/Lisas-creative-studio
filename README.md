@@ -1,91 +1,97 @@
 # Little Creative Studio
 
-*The creative home of lisa.be.kind.* Eine cloudbasierte, mobile Creative-Studio-App, die als
-eigenständig arbeitendes Social-Media-Team funktioniert. Lisa fotografiert und filmt mit dem iPhone.
-Das Studio sichtet, gruppiert, entwickelt Ideen, plant, produziert Reels und Carousels, informiert
-per Push, lernt aus Feedback und Performance.
+*The creative home of lisa.be.kind.* Ein autonomes Social-Media-Team in der Cloud, bedient vom iPhone.
 
-## Was automatisch passiert
+Was das Studio selbst erledigt:
+- Fotos und Videos sichten und verschlagworten
+- Geschichten erkennen
+- Ideen entwickeln und einplanen
+- Reels und Carousels schneiden und gestalten
+- Captions, Musik- und Zeitempfehlungen schreiben
+- aus Feedback und Zahlen lernen
 
-Alle 15 Minuten (7–23 Uhr) läuft der Studio-Loop in der Cloud. Kein Mac und kein eingeschaltetes Gerät nötig.
+Lisa entscheidet nur: **Freigeben, Überarbeiten oder Verwerfen**.
 
-| Schritt | Was das Studio tut |
-|---|---|
-| 1. Material erkennen | Upload per Kurzbefehl-Automation (Album „Studio“), Teilen-Menü oder App; Duplikaterkennung per SHA-256 |
-| 2. Visuell analysieren | Vorschaubilder, EXIF-Datum/GPS, bei Videos Kontaktbogen aus 6 Frames → Claude beschreibt, verschlagwortet, bewertet Qualität und Potenzial, findet starke Video-Momente und den Bildschwerpunkt fürs Cropping |
-| 3. Gruppieren | Zeit + Ort → „Stories“, von der KI benannt (z. B. „Weihnachtsmarkt Westerstede“) |
-| 4. Potenziale finden | Content Radar: Idee, Hook, Format, Begründung, Zielgruppe, Mehrwert, Reichweitenpotenzial, Zeitpunkt. Berücksichtigt neues **und** älteres, ungenutztes Material, saisonale Anlässe und Fokus-Themen |
-| 5./6. Entscheiden & planen | Stärkste Ideen werden im Rhythmus (Standard 3/Woche) eingeplant, Säulen werden abgewechselt |
-| 7. Produzieren | KI-Regie (Dramaturgie, Schnitte, Motion, Typo, Caption, Musik, Timing) → Rendering mit ffmpeg/sharp in Markentypografie |
-| 8. Informieren | Web-Push aufs iPhone: „Neuer Beitrag fertig“ |
-| 9. Feedback verarbeiten | Freigeben / Überarbeiten (Freitext) / Verwerfen → Überarbeitung als neue Version; Learnings |
-| 10. Lernen | Täglich: Instagram-Insights + Feedback → Learnings, die in alle Prompts einfließen |
+## Kosten: 0 € zusätzlich
 
-Veröffentlicht wird **nie** ohne ausdrückliche Freigabe und einzelne Bestätigung mit Zeitpunkt.
+| Baustein | Dienst | Kosten |
+|---|---|---|
+| KI: Analyse, Ideen, Regie, Texte, Assistent | Geplante Aufgabe in **Claude Code** | im Claude-Pro-Abo enthalten |
+| Rendering (ffmpeg, sharp) | läuft in derselben Claude-Code-Cloud-Sitzung | enthalten |
+| Daten & Medien | **privates** GitHub-Repository | kostenlos |
+| App (PWA fürs iPhone) | **GitHub Pages** aus dem öffentlichen Code-Repository | kostenlos |
+| Push-Benachrichtigungen | Web Push (Apple/Browser) | kostenlos |
+| Instagram-Insights (optional) | Instagram API, nur lesend | kostenlos |
 
-## App-Bereiche
-Heute · Content Radar · Studio (In the making / Ready to post / Approved) · Kalender · Content Library ·
-Insights · Little Ideas (Text + Sprachnotizen) · Creative Assistant (Chat mit Werkzeugzugriff auf alle Studio-Daten) · Einstellungen.
+Es gibt keinen Server, keine Claude-API und keine Cloud-Rechnung.
+Die KI-Arbeit zählt zu Lisas normalem **Claude-Pro-Nutzungskontingent**. Die Obergrenzen pro Lauf (`ANALYZE_PER_RUN`, `PRODUCE_PER_RUN`) halten den Verbrauch gering.
 
-## Architektur
+## So funktioniert es
 
 ```
-iPhone (PWA, Home-Bildschirm)  ─┐                ┌─ Cloud Scheduler (alle 15 Min) ─┐
-Kurzbefehl-Automation (Upload) ─┼─ HTTPS ─▶ Cloud Run (1 Container, scale-to-zero) ◀┘
-                                │            ├─ Express-API + PWA
-                                │            ├─ Pipeline: ingest → analyse → stories → radar → plan → produce → publish → learn
-                                │            ├─ ffmpeg + sharp + Fraunces/Manrope (Rendering)
-                                │            └─ Claude API (Vision, Strategie, Regie, Assistant) mit harter Budgetgrenze
-                                └─ Web Push ◀─┘
-Cloud Storage (privat): Originale, Derivate, Renderings, Datenbank (JSON-Collections)
-Secret Manager: Passwort, API-Key, Tokens, VAPID-Keys · Instagram-Token zusätzlich AES-256-GCM-verschlüsselt
+iPhone (Kurzbefehl / App „+“) ──► data-repo/inbox/
+App-Aktionen (Freigeben …)     ──► data-repo/events/*.json
+                                        │
+Geplanter Claude-Code-Lauf (z. B. 3× täglich, ROUTINE.md)
+  node src/cli.js tick  →  Import, Analyse, Stories, Radar, Plan, Produktion, Lernen
+        └─ jede KI-Aufgabe wird zu work/requests/<id>/task.md
+           Claude bearbeitet sie selbst (sieht die Bilder) → cli.js answer → nächster tick
+  git push  →  data-repo/db/*.json, media/, posts/
+                                        │
+App (GitHub Pages) liest db/*.json und Medien direkt über die GitHub-API  ◄──┘
 ```
 
-Bewusst einfach: ein Container, kein Datenbankserver, keine Warteschlange, kein Build-Schritt fürs Frontend.
-Der Zustand liegt als JSON in Cloud Storage. Cloud Run läuft mit `max-instances=1`, daher gibt es keine Konflikte.
+- **App ↔ Studio:** Die App ändert die Datenbank nie direkt. Sie legt kleine Ereignis-Dateien an, die der nächste Lauf übernimmt. Bis dahin zeigt die App die Änderung schon an. So gibt es keine Git-Konflikte.
+- **KI ohne API:** `src/ai/claude.js` legt Aufträge ab, statt eine API aufzurufen. Jeder Auftrag hat einen stabilen Schlüssel, Rollenbeschreibung, Bilder und ein JSON-Schema. Antworten werden gegen das Schema geprüft (`src/ai/validate.js`).
+- **Datenschutz:**
+  - Medien mit erkennbarem Kind, private Inhalte und Screenshots werden automatisch gesperrt. Ein erkennbares Kind kann auch Lisa nicht freischalten.
+  - Nichts wird veröffentlicht: Lisa postet selbst, nach ihrer Freigabe.
+  - Der Zugangsschlüssel liegt nur auf Lisas Gerät und gilt nur für das Daten-Repository.
+  - Daten und Medien liegen ausschließlich im privaten Repository. Öffentlich ist nur der App-Code.
 
-## Kosten (geschätzt, pro Monat)
-- **Google Cloud**: Cloud Run im Free Tier für Ticks; Rendering ca. 1–3 Min. CPU pro Beitrag; Storage ca. 0,02 €/GB.
-  Realistisch **0–3 €**.
-- **KI (Claude API)**: harte Obergrenze, Standard **20 €/Monat**, in der App einstellbar. Ist das Budget erreicht,
-  pausieren alle KI-Schritte, Import und Veröffentlichung laufen weiter. Verbrauch je Zweck unter Insights.
-  - Modelle per Umgebungsvariable: `MODEL_STRATEGY`, `MODEL_ANALYSIS` (Standard beide `claude-opus-5-5`).
-    Wer Kosten senken will, setzt `MODEL_ANALYSIS=claude-haiku-5-5` für die Massen-Bildanalyse.
+## Einmalige Einrichtung (ca. 15 Minuten)
 
-## Einrichtung (einmalig, ca. 20 Minuten)
-1. Google-Cloud-Projekt mit Abrechnung anlegen (console.cloud.google.com).
-2. Anthropic API Key erstellen (console.anthropic.com → API Keys) und dort ein Ausgabenlimit setzen.
-3. Repository in **Cloud Shell** öffnen und `bash deploy/setup-gcp.sh` ausführen. Das Skript fragt nach Passwort und API Key.
-   Es legt Bucket, Secrets, Service-Account, Cloud-Run-Dienst und Scheduler an.
-4. Die ausgegebene Adresse auf dem iPhone in Safari öffnen → Teilen → **Zum Home-Bildschirm** → App öffnen →
-   anmelden → Einstellungen → **Benachrichtigungen aktivieren**.
-5. Kurzbefehl einrichten: [docs/iphone-kurzbefehl.md](docs/iphone-kurzbefehl.md).
-6. Optional Instagram verbinden: [docs/instagram.md](docs/instagram.md).
+1. **Zwei Repositories** bei GitHub (kostenloses Konto):
+   - `little-creative-studio`: **öffentlich**, dieser Code. Aktiviere unter Settings → Pages → Source **GitHub Actions**. Die App ist dann unter `https://<name>.github.io/little-creative-studio/` erreichbar.
+   - `little-creative-studio-data`: **privat**, anfangs leer (nur README).
+2. **Zugangsschlüssel für die App:**
+   - GitHub → Settings → Developer settings → *Fine-grained tokens* → neu.
+   - Repository access: **nur** `little-creative-studio-data`.
+   - Permissions: **Contents: Read and write**.
+   - Ablauf: z. B. 1 Jahr.
+3. **App aufs iPhone:** Öffne die Pages-Adresse in Safari → Teilen → **Zum Home-Bildschirm**. Öffne die App von dort, trage Repository und Schlüssel ein und aktiviere unter Einstellungen die Benachrichtigungen.
+4. **Studio-Lauf planen:** Lege auf claude.ai/code eine geplante Aufgabe an.
+   - Repositories: **beide**.
+   - Zeitplan: z. B. 7:00, 13:00 und 19:00.
+   - Prompt: „Führe den Studio-Lauf aus, wie in little-creative-studio/ROUTINE.md beschrieben.“
+   - Für das Daten-Repository Pushes auf `main` erlauben.
+   - Netzwerk: Standard reicht. Für Push-Benachrichtigungen die Hosts `web.push.apple.com` (bzw. die Push-Dienste der Browser) erlauben, für Insights `graph.instagram.com`.
+5. **Import vom iPhone:** siehe `docs/iphone-kurzbefehl.md`.
+6. Optional: **Instagram-Insights**, siehe `docs/instagram.md`.
 
-## Erste Testproduktionen
-Die Fokus-Themen **Schoko-Hotel**, **Weihnachtsmarkt Westerstede**, **Weihnachten in Salzburg** und
-**DIY- und 3D-Druck-Projekte** sind in der Markenkonfiguration hinterlegt. Das Radar priorisiert sie, sobald
-entsprechendes Material importiert ist, und entscheidet je nach vorhandenem Material über Format und Strategie.
-Dafür einfach die passenden Aufnahmen ins Album „Studio“ legen.
+## Was man wissen sollte (Kompromisse der 0-€-Lösung)
 
-## Datenschutz
-- Nur explizit freigegebenes Material (Album „Studio“ oder bewusster Upload).
-- Automatische Sperre: erkennbares Kind (nicht freigebbar), private Inhalte, Screenshots. Gesperrtes lässt sich in der Library prüfen.
-- Bucket privat, Medien nur mit Login. Instagram bekommt zeitlich begrenzte, signierte Links nur für freigegebene Renderings.
-- Zugangsdaten im Secret Manager; Login-Rate-Limit; HttpOnly-Session-Cookie.
+- **Rhythmus statt Echtzeit:** Das Studio arbeitet bei jedem geplanten Lauf. Neue Medien, Überarbeitungen und Antworten des Assistenten kommen beim nächsten Lauf, nicht sofort.
+- **Pro-Kontingent:** Die Läufe teilen sich das Kontingent mit Lisas eigener Claude-Nutzung. Die Obergrenzen pro Lauf sind bewusst niedrig. Was übrig bleibt, erledigt der nächste Lauf.
+- **Dateigrößen:** Videos bis ca. 95 MB pro Datei, am besten in 1080p. Von Fotos behält das Studio eine hochwertige 2160-px-Fassung statt des Originals. Das hält das Repository klein (`KEEP_PHOTO_ORIGINALS=1` behält die Originale).
+- **Speicher:** GitHub empfiehlt Repositories unter einigen GB. Bei sehr viel Videomaterial sollte man alte, verwendete Videos gelegentlich archivieren.
+- **Posten:** Das Studio postet bewusst nicht selbst. In der App gibt es „Video sichern“ und „Caption kopieren“, danach postet Lisa in Instagram (mit Musik aus der Instagram-Bibliothek).
 
 ## Entwicklung
+
 ```bash
 npm install
-cp .env.example .env   # Werte setzen
-node --env-file=.env src/server.js
-npm test               # End-to-End-Test mit KI-Stub (synthetische Testbilder, keine API-Kosten)
-node scripts/render-selftest.mjs /tmp/out   # Render-Selbsttest
+npm test                                  # Pipeline mit KI-Stub + Auftrags-Kreislauf über die CLI
+node src/cli.js tick --new-run --data ./data
+node src/cli.js tasks --data ./data       # offene KI-Aufträge
 ```
-Systemvoraussetzungen lokal: Node 22, ffmpeg; Schriften aus `assets/fonts` installieren (macOS: Doppelklick, Linux: `~/.fonts`).
 
-## Grenzen (ehrlich)
-- iOS lässt Web-Apps nicht im Hintergrund auf die Mediathek zugreifen. Die Kurzbefehl-Automation ist der zuverlässige Weg.
-- Musik aus der Instagram-Bibliothek kann per API nicht angehängt werden. Das Studio empfiehlt Musik mit Suchbegriffen;
-  Reels mit Musik postet Lisa selbst (Video + Caption liegen bereit).
-- Sprachnotizen werden gespeichert; Live-Transkription nutzt die Spracherkennung des Browsers, falls verfügbar.
+Aufbau:
+
+| Pfad | Inhalt |
+|---|---|
+| `src/cli.js` | Kommandozeile für die geplante Aufgabe (`setup`, `tick`, `tasks`, `answer`, `status`) |
+| `src/events.js` | Übernahme der App-Aktionen und des Inbox-Imports |
+| `src/pipeline/` | Analyse, Stories, Radar, Kalender, Produktion, Lernen, Briefing |
+| `src/render/` | Reel-Schnitt (ffmpeg) und Carousel-Layouts mit Fraunces/Manrope |
+| `public/` | PWA. `store.js` liest das Daten-Repository, `sw.js` liefert private Medien aus |

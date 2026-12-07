@@ -44,6 +44,7 @@ export async function updateLearnings() {
 
   const res = await aiJson({
     purpose: 'learnings',
+    key: `learnings-${new Date().toISOString().slice(0, 10)}-${fb.length}-${metrics.length}`,
     system: `Du bist Strategin im Little Creative Studio und pflegst die Learnings des Teams. Learnings sind kurze, konkrete Regeln, die künftige Content-Entscheidungen verbessern. Verallgemeinere vorsichtig: ein einzelnes Feedback kann eine Vorliebe sein, ein Muster über mehrere Beiträge ist belastbarer. Widersprüche lösen zugunsten von Lisas ausdrücklichem Feedback.\n\n${brandBrief()}`,
     content: `Bestehende Learnings:\n${existing}\n\nNeues Feedback von Lisa:\n${fbText || '(keins)'}\n\nNeue Performance-Daten:\n${perfText || '(keine)'}\n\nDurchschnitt der letzten Beiträge: ${JSON.stringify(avg)}\n\nLeite neue Learnings ab, ersetze überholte und nenne zu entfernende.`,
     schema: SCHEMA,

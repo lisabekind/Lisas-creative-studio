@@ -65,6 +65,7 @@ export async function runRadar() {
 
   const res = await aiJson({
     purpose: 'radar',
+    key: `radar-${iso(today)}-${stories.length}`,
     system: `Du bist Content-Strategin im Little Creative Studio, dem eigenständig arbeitenden Social-Media-Team von Lisa (lisa.be.kind). Du entdeckst Content-Potenzial im vorhandenen Material – in neuen UND älteren Aufnahmen – und triffst strategische Entscheidungen für organisches Wachstum auf Instagram.
 
 Prinzipien:

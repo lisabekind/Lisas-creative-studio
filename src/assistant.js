@@ -1,138 +1,79 @@
-// Creative Assistant: chat with tool access to all studio data and actions.
-import { aiChat } from './ai/claude.js';
+// Creative Assistant – asynchronous: Lisa writes in the app, the next studio
+// run (Claude Code) answers and can carry out a few studio actions.
+import { aiJson, S } from './ai/claude.js';
 import { brandBrief, BRAND } from './brand.js';
+import { config } from './config.js';
 import { db, newId, now, logActivity } from './db.js';
-import { learningsBrief, averages } from './pipeline/learn.js';
-import { recordFeedback } from './pipeline/learn.js';
+import { learningsBrief, averages, recordFeedback } from './pipeline/learn.js';
+import { notify } from './push.js';
 
-const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false });
-const str = (description) => ({ type: 'string', description });
+const ACTION = S.obj({
+  type: S.enum(['create_idea', 'add_little_idea', 'remember_preference', 'request_revision']),
+  text: S.str('Notiz / Regel / Änderungswunsch / Idee (je nach Typ)'),
+  postId: S.str('nur request_revision, sonst leer'),
+  storyIds: S.arr(S.str(), 'nur create_idea: vorhandene Story-IDs'),
+  title: S.str('nur create_idea'), hook: S.str('nur create_idea'),
+  format: S.enum(['reel', 'carousel', '']), recommendedDate: S.str('nur create_idea: YYYY-MM-DD oder leer'),
+});
+const SCHEMA = S.obj({ reply: S.str('Antwort an Lisa, deutsch, du-Form'), actions: S.arr(ACTION, 'nur, wenn Lisa es wünscht oder es eindeutig hilft; sonst leer') });
 
-const TOOLS = [
-  { name: 'search_media', description: 'Durchsucht die Content Library (Beschreibungen, Schlagwörter, Orte, Stories). Gibt passende Medien mit ID, Datum, Beschreibung und Status zurück.', strict: true,
-    input_schema: obj({ query: str('Suchbegriffe, deutsch'), limit: { type: 'integer', description: 'max. Treffer (1–30)' } }) },
-  { name: 'list_stories', description: 'Listet erkannte Stories (zusammengehörige Aufnahmen) mit Titel, Datum, Ort und Anzahl Medien.', strict: true, input_schema: obj({}) },
-  { name: 'list_ideas', description: 'Listet Ideen aus dem Content Radar und Redaktionsplan.', strict: true,
-    input_schema: obj({ status: { type: 'string', enum: ['all', 'suggested', 'planned', 'producing', 'ready', 'approved', 'discarded'] } }) },
-  { name: 'list_posts', description: 'Listet produzierte Beiträge (in Arbeit, fertig, freigegeben, veröffentlicht).', strict: true,
-    input_schema: obj({ status: { type: 'string', enum: ['all', 'in_making', 'ready', 'revising', 'approved', 'published', 'discarded'] } }) },
-  { name: 'get_post', description: 'Details zu einem Beitrag: Hook, Caption, Schnittplan, Musik, Termin, Feedback.', strict: true, input_schema: obj({ id: str('Beitrags-ID') }) },
-  { name: 'get_insights', description: 'Performance-Daten der letzten Instagram-Beiträge, Durchschnittswerte, Follower-Verlauf und aktuelle Learnings.', strict: true, input_schema: obj({}) },
-  { name: 'create_idea', description: 'Legt eine neue Content-Idee im Radar an (Status "vorgeschlagen"). Nur mit vorhandenen Story-IDs.', strict: true,
-    input_schema: obj({ storyIds: { type: 'array', items: { type: 'string' } }, title: str('Titel'), idea: str('Idee'), hook: str('Hook'), format: { type: 'string', enum: ['reel', 'carousel'] }, recommendedDate: str('YYYY-MM-DD') }) },
-  { name: 'add_little_idea', description: 'Speichert einen spontanen Gedanken in "Little Ideas".', strict: true, input_schema: obj({ text: str('Notiz') }) },
-  { name: 'remember_preference', description: 'Speichert eine dauerhafte Vorliebe oder Regel, die Lisa ausdrücklich äußert, als Learning für alle künftigen Entscheidungen.', strict: true,
-    input_schema: obj({ text: str('die Regel, konkret formuliert') }) },
-  { name: 'request_revision', description: 'Schickt einen fertigen Beitrag mit Lisas Änderungswunsch zurück in die Produktion.', strict: true,
-    input_schema: obj({ postId: str('Beitrags-ID'), comment: str('Änderungswunsch') }) },
-];
+export function chatHistory() { return db.get('chat', 'main')?.messages || []; }
+export function clearChat() { db.put('chat', { id: 'main', messages: [] }); }
 
-function snippet(m) {
-  return { id: m.id, kind: m.kind, takenAt: m.takenAt?.slice(0, 10), description: m.analysis?.description, tags: m.analysis?.tags, story: db.get('stories', m.storyId || '')?.title || null, restricted: m.restricted ? m.restrictedReason : null, used: m.usedInPosts?.length || 0 };
+export function addUserMessage(text, id = newId('c_'), at = now()) {
+  const msgs = chatHistory();
+  if (msgs.some((m) => m.id === id)) return;
+  db.put('chat', { id: 'main', messages: [...msgs, { id, role: 'user', text: String(text).slice(0, 4000), at }].slice(-80) });
 }
 
-const handlers = {
-  search_media({ query, limit }) {
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const scored = db.find('media', (m) => m.analysis).map((m) => {
-      const story = db.get('stories', m.storyId || '');
-      const hay = [m.analysis.description, ...(m.analysis.tags || []), m.analysis.scene, m.analysis.placeGuess, m.analysis.themeGuess, story?.title, story?.place].join(' ').toLowerCase();
-      return { m, score: terms.reduce((s, t) => s + (hay.includes(t) ? 1 : 0), 0) };
-    }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, Math.min(30, limit || 10));
-    return scored.map((x) => snippet(x.m));
-  },
-  list_stories() {
-    return db.find('stories', (s) => s.title).sort((a, b) => (a.start < b.start ? 1 : -1)).slice(0, 60)
-      .map((s) => ({ id: s.id, title: s.title, date: s.start.slice(0, 10), place: s.place, media: s.mediaIds.length, summary: s.summary }));
-  },
-  list_ideas({ status }) {
-    return db.find('ideas', (i) => status === 'all' || i.status === status).slice(-40)
-      .map((i) => ({ id: i.id, status: i.status, title: i.title, format: i.format, hook: i.hook, date: i.plannedDate || i.recommendedDate, reach: i.reachPotential }));
-  },
-  list_posts({ status }) {
-    return db.find('posts', (p) => status === 'all' || p.status === status).slice(-30)
-      .map((p) => ({ id: p.id, status: p.status, title: p.title, format: p.format, hook: p.hook, version: p.version, publishedAt: p.publishedAt }));
-  },
-  get_post({ id }) {
-    const p = db.get('posts', id);
-    if (!p) return { error: 'nicht gefunden' };
-    const { history, assets, ...rest } = p;
-    return rest;
-  },
-  get_insights() {
-    return {
-      averages: averages(),
-      recent: db.all('metrics').sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1)).slice(0, 15)
-        .map((m) => ({ date: m.timestamp?.slice(0, 10), type: m.mediaType, reach: m.reach, views: m.views, likes: m.likes, saved: m.saved, shares: m.shares, caption: m.caption?.slice(0, 80) })),
-      followers: (db.get('settings', 'followers')?.series || []).slice(-30),
-      learnings: learningsBrief(),
-    };
-  },
-  create_idea(input) {
-    const valid = input.storyIds.filter((id) => db.get('stories', id));
-    if (!valid.length) return { error: 'keine gültige Story-ID' };
-    const i = db.put('ideas', { id: newId('i_'), ...input, storyIds: valid, status: 'suggested', source: 'assistant', rationale: 'Im Gespräch mit Lisa entstanden', reachPotential: 6 });
-    return { ok: true, id: i.id };
-  },
-  add_little_idea({ text }) {
-    const n = db.put('notes', { id: newId('n_'), text, source: 'assistant' });
-    return { ok: true, id: n.id };
-  },
-  remember_preference({ text }) {
-    db.put('learnings', { id: newId('l_'), text, source: 'lisa', weight: 5, active: true });
-    logActivity('learning', `Neue Vorgabe von Lisa: ${text}`, {});
-    return { ok: true };
-  },
-  request_revision({ postId, comment }) {
-    const p = db.get('posts', postId);
-    if (!p || !['ready', 'approved'].includes(p.status)) return { error: 'Beitrag nicht überarbeitbar' };
-    db.patch('posts', postId, { status: 'revising', revisionRequest: comment, feedback: [...(p.feedback || []), { action: 'revise', comment, at: now() }] });
-    recordFeedback({ postId, action: 'revise', comment });
-    return { ok: true, note: 'Wird beim nächsten Produktionslauf überarbeitet.' };
-  },
-};
-
-export function chatHistory() {
-  return db.get('chat', 'main')?.messages || [];
-}
-
-export function clearChat() {
-  db.put('chat', { id: 'main', messages: [] });
-}
-
-export async function chat(userText) {
-  const history = chatHistory();
-  const counts = {
-    media: db.count('media'), analysed: db.count('media', (m) => m.status === 'analyzed'), stories: db.count('stories', (s) => s.title),
-    ideas: db.count('ideas', (i) => ['suggested', 'planned'].includes(i.status)), ready: db.count('posts', (p) => p.status === 'ready'),
+function overview() {
+  return {
+    stories: db.find('stories', (s) => s.title).sort((a, b) => (a.start < b.start ? 1 : -1)).slice(0, 40)
+      .map((s) => ({ id: s.id, title: s.title, date: s.start.slice(0, 10), place: s.place, media: s.mediaIds.length })),
+    ideas: db.find('ideas', (i) => i.status !== 'discarded').slice(-30).map((i) => ({ id: i.id, status: i.status, title: i.title, format: i.format, date: i.plannedDate || i.recommendedDate })),
+    posts: db.find('posts', (p) => p.status !== 'discarded').slice(-20).map((p) => ({ id: p.id, status: p.status, title: p.title, hook: p.hook })),
+    insights: averages(),
   };
-  const system = [
-    { type: 'text', text: `Du bist der Creative Assistant im Little Creative Studio – Lisas eigenes Social-Media-Team (Instagram: ${BRAND.handle}). Du hast über Werkzeuge Zugriff auf alle Studio-Daten: Medienarchiv, Stories, Ideen, Redaktionsplan, Beiträge, Insights, Learnings. Du antwortest auf Deutsch, duzt Lisa, bist konkret, kreativ und ehrlich. Nutze die Werkzeuge, statt zu raten. Erfinde keine Erlebnisse oder Zahlen. Veröffentlichungen passieren nie ohne Lisas ausdrückliche Freigabe in der App. Wenn Lisa eine dauerhafte Vorliebe äußert, speichere sie mit remember_preference.\n\n${brandBrief()}` },
-    { type: 'text', text: `# Aktueller Stand\nHeute: ${now().slice(0, 10)} · ${JSON.stringify(counts)}\n# Learnings\n${learningsBrief()}` },
-  ];
-  const messages = [...history.slice(-24).map((m) => ({ role: m.role, content: m.text })), { role: 'user', content: userText }];
+}
 
-  let final = '';
-  const toolLog = [];
-  for (let i = 0; i < 8; i++) {
-    const res = await aiChat({ system, messages, tools: TOOLS });
-    if (res.stop_reason === 'refusal') { final = 'Dazu kann ich leider nichts beitragen.'; break; }
-    messages.push({ role: 'assistant', content: res.content });
-    const uses = res.content.filter((b) => b.type === 'tool_use');
-    final = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim() || final;
-    if (res.stop_reason !== 'tool_use' || !uses.length) break;
-    const results = uses.map((u) => {
-      let out;
-      try {
-        const h = handlers[u.name];
-        out = h ? h(typeof u.input === 'string' ? JSON.parse(u.input) : u.input) : { error: 'unbekanntes Werkzeug' };
-      } catch (e) { out = { error: e.message }; }
-      toolLog.push(u.name);
-      return { type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out).slice(0, 30000), ...(out?.error ? { is_error: true } : {}) };
-    });
-    messages.push({ role: 'user', content: results });
+function apply(a) {
+  if (a.type === 'add_little_idea' && a.text) db.put('notes', { id: newId('n_'), text: a.text, source: 'assistant' });
+  if (a.type === 'remember_preference' && a.text) {
+    db.put('learnings', { id: newId('l_'), text: a.text, source: 'lisa', weight: 5, active: true });
+    logActivity('learning', `Neue Vorgabe von Lisa: ${a.text}`, {});
   }
-  const updated = [...history, { role: 'user', text: userText, at: now() }, { role: 'assistant', text: final || '…', tools: toolLog, at: now() }].slice(-80);
-  db.put('chat', { id: 'main', messages: updated });
-  return { text: final, tools: toolLog };
+  if (a.type === 'create_idea') {
+    const storyIds = (a.storyIds || []).filter((id) => db.get('stories', id));
+    if (storyIds.length) db.put('ideas', { id: newId('i_'), storyIds, title: a.title || a.text.slice(0, 60), idea: a.text, hook: a.hook, format: a.format || 'reel', recommendedDate: a.recommendedDate || null, status: 'suggested', source: 'assistant', rationale: 'Im Gespräch mit Lisa entstanden', reachPotential: 6 });
+  }
+  if (a.type === 'request_revision') {
+    const p = db.get('posts', a.postId);
+    if (p && ['ready', 'approved'].includes(p.status) && a.text) {
+      db.patch('posts', p.id, { status: 'revising', revisionRequest: a.text, feedback: [...(p.feedback || []), { action: 'revise', comment: a.text, at: now() }] });
+      recordFeedback({ postId: p.id, action: 'revise', comment: a.text });
+    }
+  }
+}
+
+/** Answer every user message that has no reply yet. */
+export async function answerChats() {
+  let answered = 0;
+  for (;;) {
+    const msgs = chatHistory();
+    const idx = msgs.findIndex((m, i) => m.role === 'user' && !msgs.slice(i + 1).some((r) => r.role === 'assistant' && r.replyTo === m.id));
+    if (idx < 0) break;
+    const msg = msgs[idx];
+    const out = await aiJson({
+      purpose: 'assistant', key: `chat-${msg.id}`, schema: SCHEMA,
+      system: `Du bist der Creative Assistant im Little Creative Studio – Lisas eigenes Social-Media-Team (Instagram: ${BRAND.handle}). Antworte auf Deutsch, duze Lisa, sei konkret, kreativ und ehrlich. Erfinde keine Erlebnisse oder Zahlen. Veröffentlicht wird nie ohne Lisas ausdrückliche Freigabe in der App. Für Recherche darfst du die Studio-Daten lesen: ${config.dataDir}/db/*.json (media, stories, ideas, posts, metrics, learnings, notes). Wenn Lisa eine dauerhafte Vorliebe äußert, lege eine Aktion remember_preference an.\n\n${brandBrief()}`,
+      content: `# Stand ${now().slice(0, 10)}\n${JSON.stringify(overview())}\n\n# Learnings\n${learningsBrief()}\n\n# Gesprächsverlauf\n${msgs.slice(Math.max(0, idx - 16), idx).map((m) => `${m.role === 'user' ? 'Lisa' : 'Assistant'}: ${m.text}`).join('\n')}\n\n# Neue Nachricht von Lisa\n${msg.text}`,
+    });
+    for (const a of out.actions || []) { try { apply(a); } catch (e) { console.warn('[assistant]', e.message); } }
+    const cur = chatHistory();
+    cur.push({ id: newId('c_'), role: 'assistant', replyTo: msg.id, text: out.reply || '…', actions: (out.actions || []).map((a) => a.type), at: now() });
+    db.put('chat', { id: 'main', messages: cur.slice(-80) });
+    answered++;
+  }
+  if (answered) await notify({ title: 'Dein Team hat geantwortet', body: chatHistory().at(-1).text.slice(0, 120), url: './#/assistant' });
+  return answered;
 }

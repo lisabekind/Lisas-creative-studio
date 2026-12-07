@@ -1,5 +1,6 @@
-// The autonomous studio loop. Cloud Scheduler calls /api/cron/tick every 15 min;
-// each tick does a bounded amount of work, so nothing depends on Lisa's devices.
+// The autonomous studio loop, run by the scheduled Claude Code task.
+// Every AI step either uses an existing answer or leaves a task for Claude
+// (PendingAiError); all other steps keep going.
 import { config } from '../config.js';
 import { db, now, logActivity } from '../db.js';
 import { ingestMedia } from '../media/ingest.js';
@@ -9,103 +10,84 @@ import { shouldRunRadar, runRadar, planCalendar } from './radar.js';
 import { produce, nextToProduce } from './produce.js';
 import { updateLearnings } from './learn.js';
 import { writeBriefing } from './briefing.js';
-import { syncInsights, refreshTokenIfDue, publishDue } from '../instagram.js';
+import { answerChats } from '../assistant.js';
+import { syncInsights } from '../instagram.js';
+import { pendingTasks } from '../ai/claude.js';
+import { upcomingEvents } from './seasons.js';
+import { brandProfile } from '../brand.js';
+import { vapidKeys } from '../push.js';
 
-let running = null;
+const today = () => new Date().toLocaleDateString('sv', { timeZone: config.timezone });
+const doneToday = (key) => db.setting('daily')[key] === today();
+const markDone = (key) => db.saveSetting('daily', { ...db.setting('daily'), [key]: today() });
 
-const daily = (key) => {
-  const s = db.setting('daily');
-  const today = new Date().toLocaleDateString('sv', { timeZone: config.timezone });
-  if (s[key] === today) return false;
-  db.saveSetting('daily', { ...s, [key]: today });
-  return true;
-};
-
-export function tick(opts = {}) {
-  if (running) return running; // never run two loops at once
-  running = runTick(opts).finally(() => { running = null; });
-  return running;
-}
-
-export const isRunning = () => !!running;
-
-async function runTick({ budgetMs = config.tickBudgetMs, only } = {}) {
-  const t0 = Date.now();
-  const left = () => budgetMs - (Date.now() - t0);
-  const report = { startedAt: now(), steps: {} };
-  let aiBlocked = false;
+export async function tick({ only, newRun = false } = {}) {
+  const report = { startedAt: now(), steps: {}, pending: 0 };
+  const limits = { ...config.runLimits, ...db.setting('production').runLimits };
+  // A scheduled run = first tick (newRun) + follow-up ticks after Claude answered tasks.
+  const runState = db.setting('runState', { analyzed: 0, produced: 0 });
+  if (newRun) Object.assign(runState, { startedAt: now(), analyzed: 0, produced: 0 });
 
   const step = async (name, fn) => {
     if (only && !only.includes(name)) return;
-    if (left() <= 0) { report.steps[name] = 'skipped: time'; return; }
     try {
       report.steps[name] = await fn();
     } catch (e) {
-      report.steps[name] = `error: ${e.message}`;
-      if (e.code === 'BUDGET') {
-        aiBlocked = true;
-        if (daily('budgetWarn')) logActivity('budget', e.message, {});
-      } else console.error(`[tick:${name}]`, e);
+      if (e.code === 'PENDING') report.steps[name] = 'wartet auf Claude';
+      else { report.steps[name] = `Fehler: ${e.message}`; console.error(`[tick:${name}]`, e); }
     }
     await db.flush();
   };
-  const ai = (name, fn) => step(name, async () => (aiBlocked ? 'skipped: budget' : fn()));
 
   await step('ingest', async () => {
     let n = 0;
-    for (const m of db.find('media', (x) => x.status === 'new')) {
-      if (left() < 60000) break;
-      await ingestMedia(m);
-      n++;
-      if (n % 5 === 0) await db.flush();
-    }
+    for (const m of db.find('media', (x) => x.status === 'new')) { await ingestMedia(m); n++; }
     return n;
   });
 
-  await ai('analyze', async () => {
-    let n = 0;
-    while (left() > 90000) {
-      const batch = db.find('media', (m) => m.status === 'ingested').slice(0, config.analyzeBatch);
-      if (!batch.length) break;
-      n += await analyzeBatch(batch);
-      await db.flush();
+  await step('analyze', async () => {
+    let done = 0, waiting = 0;
+    const queue = db.find('media', (m) => m.status === 'ingested');
+    const budget = Math.max(0, limits.analyzePerRun - runState.analyzed);
+    for (let i = 0; i < Math.min(queue.length, budget); i += config.analyzeBatch) {
+      const batch = queue.slice(i, Math.min(i + config.analyzeBatch, budget));
+      try { done += await analyzeBatch(batch); } catch (e) { if (e.code === 'PENDING') waiting++; else throw e; }
     }
-    if (n) logActivity('analyze', `${n} Medien analysiert und verschlagwortet`, {});
-    return n;
+    runState.analyzed += done;
+    if (done) logActivity('analyze', `${done} Medien analysiert und verschlagwortet`, {});
+    return waiting ? `${done} fertig, ${waiting} Stapel warten auf Claude` : done;
   });
 
   await step('cluster', async () => clusterMedia());
-  await ai('stories', async () => {
-    let n = 0;
-    while (db.count('stories', (s) => s.needsNaming) && left() > 60000) n += await nameStories();
-    return n;
-  });
-
-  await ai('radar', async () => (shouldRunRadar() ? runRadar() : 'not needed'));
+  await step('stories', async () => nameStories());
+  await step('radar', async () => (shouldRunRadar() ? runRadar() : 'nicht nötig'));
   await step('calendar', async () => planCalendar());
 
-  await ai('produce', async () => {
+  await step('produce', async () => {
     const done = [];
-    // A render takes 1–4 minutes; only start one if there is time left.
-    while (left() > 4 * 60000) {
+    while (runState.produced < limits.producePerRun) {
       const next = nextToProduce();
       if (!next) break;
       const p = await produce(next.ideaId, { postId: next.postId });
+      runState.produced++;
       done.push(p.title);
     }
-    return done.length ? done : 'nothing due';
+    return done.length ? done : 'nichts fällig';
   });
 
-  await step('publish', async () => publishDue());
+  await step('assistant', async () => answerChats());
 
-  if (daily('instagram')) {
-    await step('instagram', async () => { await refreshTokenIfDue(); return syncInsights(); });
-  }
-  if (daily('learn')) await ai('learn', async () => updateLearnings());
-  if (daily('briefing')) await ai('briefing', async () => writeBriefing());
+  if (!doneToday('instagram')) await step('instagram', async () => { const n = await syncInsights(); markDone('instagram'); return n; });
+  if (!doneToday('learn')) await step('learn', async () => { const n = await updateLearnings(); markDone('learn'); return n; });
+  if (!doneToday('briefing')) await step('briefing', async () => { const r = await writeBriefing(); markDone('briefing'); return r; });
 
+  // documents the app reads directly (it has no server to compute them)
+  db.saveSetting('calendarEvents', { events: upcomingEvents(new Date(), 75), postsPerWeek: config.postsPerWeek });
+  if (!db.get('settings', 'brand')) db.saveSetting('brand', brandProfile());
+  vapidKeys();
+  db.saveSetting('runState', runState);
+  report.pending = (await pendingTasks()).length;
   report.finishedAt = now();
-  report.ms = Date.now() - t0;
   db.saveSetting('lastTick', report);
   await db.flush();
   return report;

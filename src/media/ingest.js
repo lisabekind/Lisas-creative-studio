@@ -151,6 +151,12 @@ export async function ingestMedia(media) {
       await storage.put(patch.analysisKey, sheet, 'image/jpeg');
     }
     if (!patch.takenAt) patch.takenAt = media.uploadedAt;
+    // Keep the data repository small: for photos the 2160px display JPEG is the
+    // working master (enough for 1080p reels and 1080x1350 carousels).
+    if (media.kind === 'photo' && process.env.KEEP_PHOTO_ORIGINALS !== '1') {
+      await storage.del(media.originalKey);
+      Object.assign(patch, { originalKey: null, originalRemoved: true });
+    }
     return db.patch('media', media.id, patch);
   } catch (e) {
     console.error('[ingest]', media.id, e);

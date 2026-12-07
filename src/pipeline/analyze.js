@@ -64,7 +64,7 @@ export async function analyzeBatch(batch) {
   content.push({ type: 'text', text: `Analysiere alle ${batch.length} Medien. Gib für jedes genau einen Eintrag mit passendem index zurück.` });
 
   const res = await aiJson({
-    purpose: 'analyse', system: SYSTEM(), content, schema: SCHEMA, effort: 'low', model: config.modelAnalysis,
+    purpose: 'analyse', key: `analyse-${batch.map((m) => m.id).join('-')}`, system: SYSTEM(), content, schema: SCHEMA,
   });
 
   for (const item of res.items || []) {

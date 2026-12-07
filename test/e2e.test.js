@@ -1,6 +1,7 @@
 // End-to-end test of the studio pipeline with a deterministic AI stub.
-// Uses synthetic test images – no real AI calls, no real media.
-import { test, before, after } from 'node:test';
+// Simulates the app (events/ + inbox/ files in the data repo) and the
+// scheduled run (tick). No real AI calls, no real media.
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -8,124 +9,101 @@ import path from 'node:path';
 import sharp from 'sharp';
 
 const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lcs-test-'));
-Object.assign(process.env, {
-  STORAGE: 'local', DATA_DIR: dataDir, APP_PASSWORD: 'pw', SESSION_SECRET: 'test-secret', UPLOAD_TOKEN: 'up-token',
-  CRON_SECRET: 'cron', PORT: '0', AI_PROVIDER: 'stub', SECRETS_KEY: 'a'.repeat(64), MONTHLY_BUDGET_EUR: '20',
-});
+Object.assign(process.env, { DATA_DIR: dataDir, AI_PROVIDER: 'stub' });
 
 const { setAiStub } = await import('../src/ai/claude.js');
 const { stub } = await import('./ai-stub.js');
-const { start } = await import('../src/server.js');
+const { db } = await import('../src/db.js');
+const { applyEvents, importInbox } = await import('../src/events.js');
+const { tick } = await import('../src/pipeline/index.js');
 const { ffmpeg } = await import('../src/media/ffmpeg.js');
 
-let server, base, cookie;
+setAiStub(stub);
+await db.init();
+after(() => fs.rm(dataDir, { recursive: true, force: true }));
 
-async function req(method, url, body, headers = {}) {
-  const res = await fetch(base + url, {
-    method, headers: { ...(body && !(body instanceof FormData) ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), ...headers },
-    body: body && !(body instanceof FormData) ? JSON.stringify(body) : body,
-  });
-  const json = await res.json().catch(() => ({}));
-  return { status: res.status, json, res };
+let seq = 0;
+async function appEvent(type, payload = {}) {
+  await fs.mkdir(path.join(dataDir, 'events'), { recursive: true });
+  const at = new Date(Date.now() + seq++).toISOString();
+  await fs.writeFile(path.join(dataDir, 'events', `${at.replace(/[:.]/g, '')}-${seq}.json`), JSON.stringify({ type, at, ...payload }));
+}
+async function run(opts = {}) {
+  await applyEvents();
+  const inbox = await importInbox();
+  const r = await tick({ newRun: true, ...opts });
+  await db.flush();
+  return { ...r, inbox };
 }
 
-before(async () => {
-  setAiStub(stub);
-  server = await start();
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-after(async () => {
-  server.close();
-  await fs.rm(dataDir, { recursive: true, force: true });
-});
-
-test('auth protects the API', async () => {
-  assert.equal((await req('GET', '/api/today')).status, 401);
-  assert.equal((await req('POST', '/api/login', { password: 'nope' })).status, 401);
-  const r = await req('POST', '/api/login', { password: 'pw' });
-  assert.equal(r.status, 200);
-  cookie = r.res.headers.get('set-cookie').split(';')[0];
-  assert.equal((await req('GET', '/api/today')).status, 200);
-});
-
-test('full pipeline: upload → analyse → stories → radar → production → approval', { timeout: 300000 }, async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lcs-media-'));
-  const fd = new FormData();
+test('full pipeline: inbox → analyse → stories → radar → production → approval', { timeout: 300000 }, async () => {
+  const inbox = path.join(dataDir, 'inbox');
+  await fs.mkdir(inbox, { recursive: true });
   for (let i = 0; i < 4; i++) {
     const buf = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: ['#AD1F55', '#EC8A52', '#2B2024', '#E9B796'][i] } })
       .composite([{ input: Buffer.from(`<svg width="1600" height="1200"><circle cx="${400 + i * 200}" cy="600" r="300" fill="#F1E8DD"/></svg>`) }])
       .jpeg().withExif({ IFD0: { DateTime: '2025:12:06 17:3' + i + ':00' } }).toBuffer();
-    fd.append('file', new Blob([buf], { type: 'image/jpeg' }), `test${i}.jpg`);
+    await fs.writeFile(path.join(inbox, `20251206173${i}00-test${i}.jpg`), buf);
   }
-  const vid = path.join(dir, 'clip.mp4');
+  const vid = path.join(inbox, '20251206173500-clip.mp4');
   await ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-t', '4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-metadata', 'creation_time=2025-12-06T17:35:00Z', vid]);
-  fd.append('file', new Blob([await fs.readFile(vid)], { type: 'video/mp4' }), 'clip.mp4');
+  await fs.copyFile(vid, path.join(dataDir, 'clip-copy.mp4'));
 
-  // Shortcut-style upload with bearer token (no cookie)
-  const saved = cookie; cookie = null;
-  const up = await req('POST', '/api/upload', fd, { authorization: 'Bearer up-token' });
-  cookie = saved;
-  assert.equal(up.status, 200, JSON.stringify(up.json));
-  assert.equal(up.json.imported, 5);
-
-  // duplicate detection
-  const fd2 = new FormData();
-  fd2.append('file', new Blob([await fs.readFile(vid)], { type: 'video/mp4' }), 'again.mp4');
-  assert.equal((await req('POST', '/api/upload', fd2)).json.duplicates, 1);
-
-  const run = await req('POST', '/api/run', {});
-  assert.equal(run.status, 200, JSON.stringify(run.json));
-  const s = run.json.steps;
+  const r = await run();
+  assert.equal(r.inbox.imported, 5, JSON.stringify(r.inbox));
+  assert.deepEqual(await fs.readdir(inbox), [], 'inbox emptied');
+  const s = r.steps;
   assert.equal(s.analyze, 5, JSON.stringify(s));
-  assert.ok(s.radar === 2, JSON.stringify(s));
+  assert.equal(s.radar, 2, JSON.stringify(s));
   assert.ok(Array.isArray(s.produce) && s.produce.length >= 1, JSON.stringify(s));
 
-  const lib = await req('GET', '/api/library?filter=restricted');
-  assert.equal(lib.json.items.length, 1, 'identifiable child is held back');
+  // duplicate detection
+  await fs.rename(path.join(dataDir, 'clip-copy.mp4'), path.join(inbox, '20251207-again.mp4'));
+  assert.equal((await importInbox()).duplicates, 1);
 
-  const ready = (await req('GET', '/api/posts?status=ready')).json;
+  // photo originals are dropped after ingest, display masters stay
+  const photo = db.find('media', (m) => m.kind === 'photo')[0];
+  assert.equal(photo.originalKey, null);
+  await fs.access(path.join(dataDir, photo.displayKey));
+
+  const restricted = db.find('media', (m) => m.restricted);
+  assert.equal(restricted.length, 1, 'identifiable child is held back');
+  const ready = db.find('posts', (p) => p.status === 'ready');
   assert.ok(ready.length >= 1);
+  for (const p of ready) assert.ok(!(p.mediaIds || []).includes(restricted[0].id), 'restricted media never used');
   const reel = ready.find((p) => p.format === 'reel');
-  assert.ok(reel?.video, 'reel rendered');
-  const v = await fetch(base + reel.video, { headers: { cookie, range: 'bytes=0-99' } });
-  assert.equal(v.status, 206);
+  assert.ok(reel, 'reel produced');
+  assert.ok((await fs.stat(path.join(dataDir, reel.assets.videoKey))).size > 10000, 'reel rendered');
 
-  // the restricted media must never appear in a production
-  const restrictedId = lib.json.items[0].id;
-  for (const p of ready) assert.ok(!(p.mediaIds || []).includes(restrictedId));
+  // releasing a child photo is refused
+  await appEvent('media.update', { id: restricted[0].id, released: true });
+  await applyEvents();
+  assert.ok(!db.get('media', restricted[0].id).released);
 
-  // revise → re-produce → approve
-  assert.equal((await req('POST', `/api/posts/${reel.id}/revise`, { comment: 'Hook ruhiger' })).status, 200);
-  const run2 = await req('POST', '/api/run', { only: ['produce'] });
-  assert.ok(Array.isArray(run2.json.steps.produce), JSON.stringify(run2.json));
-  const revised = (await req('GET', `/api/posts/${reel.id}`)).json;
-  assert.equal(revised.version, 2);
-  assert.equal(revised.status, 'ready');
-  const ap = await req('POST', `/api/posts/${reel.id}/approve`, {});
-  assert.equal(ap.json.status, 'approved');
-  // scheduling without Instagram connection is refused
-  assert.equal((await req('POST', `/api/posts/${reel.id}/schedule`, { at: new Date().toISOString() })).status, 409);
+  // revise → re-produce → approve → posted
+  await appEvent('post.revise', { id: reel.id, comment: 'Hook ruhiger' });
+  const r2 = await run({ only: ['produce'] });
+  assert.ok(Array.isArray(r2.steps.produce), JSON.stringify(r2.steps));
+  assert.equal(db.get('posts', reel.id).version, 2);
+  assert.equal(db.get('posts', reel.id).status, 'ready');
+  await appEvent('post.approve', { id: reel.id });
+  await appEvent('post.posted', { id: reel.id });
+  await applyEvents();
+  assert.equal(db.get('posts', reel.id).status, 'published');
+  assert.equal(db.find('feedback', (f) => f.postId === reel.id).length >= 2, true);
 
-  const today = (await req('GET', '/api/today')).json;
-  assert.ok(today.activity.length > 0);
-  assert.ok(today.usage.calls > 0);
-});
+  // little ideas + assistant (asynchronous)
+  await appEvent('note.add', { text: 'Schoko-Hotel Frühstück filmen' });
+  await appEvent('chat.message', { msgId: 'c_test1', text: 'Was soll ich am Wochenende drehen?' });
+  const r3 = await run({ only: ['assistant'] });
+  assert.equal(r3.steps.assistant, 1);
+  const chat = db.get('chat', 'main').messages;
+  assert.equal(chat.at(-1).text, 'Hallo Lisa!');
+  assert.equal(db.count('notes'), 2, 'note + assistant action');
+  assert.deepEqual(await fs.readdir(path.join(dataDir, 'events')), [], 'events consumed');
 
-test('signed public links and media protection', async () => {
-  const { publicAssetUrl } = await import('../src/secrets.js');
-  const posts = (await req('GET', '/api/posts?status=approved,ready')).json;
-  const key = posts[0].cover.replace('/media/', '');
-  const url = publicAssetUrl(key).replace(/^https?:\/\/[^/]+/, '');
-  assert.equal((await fetch(base + url)).status, 200);
-  assert.equal((await fetch(base + url.replace(/\/pub\/[^/]+/, '/pub/forged'))).status, 403);
-  assert.equal((await fetch(base + posts[0].cover)).status, 401);
-});
-
-test('budget cap blocks AI work', async () => {
-  await req('PUT', '/api/settings/budget', { monthlyEur: 0 });
-  const r = await req('POST', '/api/assistant', { text: 'Hallo' });
-  assert.equal(r.status, 402);
-  assert.match(r.json.error, /Budget/);
-  await req('PUT', '/api/settings/budget', { monthlyEur: 20 });
-  assert.equal((await req('POST', '/api/assistant', { text: 'Hallo' })).json.text, 'Hallo Lisa!');
+  // database files are what the app reads
+  const posts = JSON.parse(await fs.readFile(path.join(dataDir, 'db/posts.json'), 'utf8'));
+  assert.ok(posts.some((p) => p.id === reel.id && p.status === 'published'));
+  assert.ok(db.get('settings', 'lastTick'));
 });

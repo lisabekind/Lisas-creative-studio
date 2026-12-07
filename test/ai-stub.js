@@ -51,7 +51,7 @@ export function stub({ purpose, content, schema }) {
   }
   if (purpose === 'learnings') return { learnings: [{ text: 'Hooks ruhiger formulieren', source: 'feedback', weight: 3, replacesId: '' }], retireIds: [] };
   if (purpose === 'briefing') return { headline: 'Zwei Beiträge warten', note: 'Test.', focus: ['Freigeben'], shootIdea: '' };
-  if (purpose === 'assistant') return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Hallo Lisa!' }] };
+  if (purpose === 'assistant') return { reply: 'Hallo Lisa!', actions: [{ type: 'add_little_idea', text: 'Lichterkette als Hook testen', postId: '', storyIds: [], title: '', hook: '', format: '', recommendedDate: '' }] };
   throw new Error(`stub: unknown purpose ${purpose} ${JSON.stringify(schema).slice(0, 50)}`);
 }
 

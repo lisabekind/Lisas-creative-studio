@@ -1,48 +1,44 @@
-# Medienimport vom iPhone
+# iPhone → Studio: automatischer Import
 
-iOS erlaubt Web-Apps keinen Hintergrundzugriff auf die Fotomediathek. Der zuverlässigste
-automatische Weg ist eine **Kurzbefehle-Automation**. Sie läuft täglich ohne Rückfrage
-(iOS 17+: „Sofort ausführen“) und lädt nur das hoch, was du freigegeben hast.
+Fotos und Videos landen im Ordner `inbox/` deines privaten Daten-Repositorys.
+Beim nächsten Studio-Lauf werden sie importiert, analysiert und einsortiert.
+Du benennst, verschlagwortest und sortierst nichts.
 
-**Freigabe-Prinzip:** Nur das Album **„Studio“** wird importiert. Was dort landet, darf das Studio
-verwenden. Private Aufnahmen bleiben, wo sie sind.
+Du brauchst:
+- dein Daten-Repository, z. B. `lisa/little-creative-studio-data`
+- deinen GitHub-Zugangsschlüssel, denselben wie in der App (Einstellungen → „Upload-Adresse & Schlüssel kopieren“)
 
-## 1. Album anlegen
-Fotos → Alben → **+** → Neues Album → `Studio`.
-Tipp: Im Teilen-Menü einer Aufnahme „Zum Album hinzufügen“ → Studio. Mehrfachauswahl geht auch.
+## Variante A: Automatisch jeden Abend (empfohlen)
 
-## 2. Automation (täglich, automatisch)
-Kurzbefehle → **Automation** → **Neue Automation** → **Tageszeit** → z. B. 21:00, täglich →
-**Sofort ausführen** (Benachrichtigung aus) → **Neuer leerer Kurzbefehl**:
+1. Lege in **Fotos** ein Album **„Studio“** an. Nur was dort liegt, wird übertragen.
+2. Öffne **Kurzbefehle** → **Automation** → **+** → **Tageszeit**, z. B. 21:00, täglich, **Sofort ausführen**.
+3. Füge diese Aktionen hinzu:
+   1. **Fotos suchen**
+      - Filter: *Album ist Studio* und *Hinzugefügt ist in den letzten 2 Tagen*.
+   2. **Wiederholen mit jedem** (Eingabe: Fotos). Darin:
+      1. Nur Fotos: **Bild konvertieren** → JPEG, Qualität 0.9, *Metadaten beibehalten* an.
+         Videos lässt du unverändert. Bei Videos über ca. 90 MB stelle vorher in den Kamera-Einstellungen 1080p ein.
+      2. **Base64-Codierung**: Eingabe ist das Wiederholungsobjekt, *Zeilenumbrüche: Keine*.
+      3. **Text**: `https://api.github.com/repos/<DEIN-NAME>/little-creative-studio-data/contents/inbox/` + **Aktuelles Datum** (Format `yyyyMMddHHmmss`) + `-` + **Name** des Wiederholungsobjekts + Dateiendung.
+      4. **Inhalte von URL abrufen**:
+         - URL: der Text aus Schritt 3
+         - Methode: **PUT**
+         - Header `Authorization`: `Bearer <dein Schlüssel>`
+         - Header `Accept`: `application/vnd.github+json`
+         - Hauptteil: **JSON**, mit den Feldern `message` (Text): `Upload` und `content` (Text): *Base64-codiert*
+4. Fertig. Doppelt übertragene Dateien erkennt das Studio selbst und ignoriert sie.
 
-1. **Fotos suchen**
-   - Filter: *Album* ist *Studio*
-   - Filter: *Hinzugefügt* ist *in den letzten 2 Tagen*. Die Überlappung ist gewollt, Duplikate erkennt der Server.
-2. **Wiederholen mit jedem** Objekt in *Fotos*
-   1. **Wenn** *Wiederholungsobjekt* · *Medientyp* · *ist* · *Bild*
-      - **Bild konvertieren** → JPEG, Qualität hoch, *Metadaten beibehalten* an
-      - **Inhalte von URL abrufen** (siehe unten) mit *Konvertiertes Bild*
-   2. **Sonst**
-      - **Inhalte von URL abrufen** (siehe unten) mit *Wiederholungsobjekt* (Videos gehen unverändert hoch)
-   3. **Ende Wenn**
+## Variante B: Teilen-Menü
 
-**Inhalte von URL abrufen**:
-- URL: `https://<deine-studio-adresse>/api/upload`
-- Methode: **POST**
-- Header: `Authorization` = `Bearer <Upload-Token>`
-  (Adresse und Token: App → Mehr → Einstellungen → „Upload-Adresse & Token anzeigen“)
-- Hauptteil der Anfrage: **Formular**, Feld vom Typ *Datei*, Schlüssel `file`, Wert = das Foto/Video
+Gleicher Kurzbefehl, aber als normaler Kurzbefehl mit **„Im Share-Sheet anzeigen“** (Eingabe: Bilder und Medien).
+Dann wählst du in Fotos die Bilder aus und tippst **Teilen → Ins Studio**.
 
-## 3. Teilen-Kurzbefehl (sofort, aus jeder App)
-Neuer Kurzbefehl „An Studio senden“ → Einstellungen (i) → **Im Teilen-Menü anzeigen**, Typen: Bilder, Medien.
-Inhalt wie oben, nur mit *Kurzbefehleingabe* statt *Fotos suchen*.
+## Variante C: In der App
 
-## Alternativen
-- In der App oben rechts auf **+** tippen und Fotos und Videos auswählen. Mehrfachauswahl ist möglich, große Videos gehen auch.
-- Ältere Aufnahmen (z. B. Weihnachten in Salzburg) einfach nachträglich ins Album „Studio“ legen.
-  Für den ersten Import großer Mengen: den Kurzbefehl einmal manuell mit Filter *in den letzten 3 Jahren* starten.
+Tippe oben rechts auf **+**.
 
-## Was du nicht tun musst
-Nichts benennen, verschlagworten, sortieren oder auswählen. Das Studio erkennt Datum, Ort,
-zusammengehörige Aufnahmen, Themen, Qualität und schützt automatisch Aufnahmen mit
-erkennbarem Kind oder privaten Inhalten.
+## Hinweise
+
+- **Größe:** Eine Datei kann bis ca. 95 MB groß sein. Für Reels reicht 1080p völlig.
+- **Datenschutz:** Übertragen wird nur das Album „Studio“. Medien, auf denen ein Kind erkennbar ist, hält das Studio automatisch zurück.
+- **Schlüssel:** Er öffnet nur dein Daten-Repository. Gib ihn nicht weiter. Wenn du ihn bei GitHub widerrufst, trage den neuen in Kurzbefehl und App ein.
