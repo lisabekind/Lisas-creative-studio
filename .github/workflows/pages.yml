@@ -1,4 +1,4 @@
-# Publishes the app (public/) on GitHub Pages – free for public repositories.
+# Publishes the app (public/) on GitHub Pages (free for public repositories).
 name: App veröffentlichen
 on:
   push:
