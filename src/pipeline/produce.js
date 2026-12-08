@@ -207,7 +207,9 @@ export async function produce(ideaId, { postId } = {}) {
   const dir = await tmpDir('lcs-prod-');
   try {
     const media = candidateMedia(idea, post);
-    if (media.length < (idea.format === 'reel' ? 3 : 2)) throw new Error('Zu wenig freigegebenes Material für dieses Format');
+    // reels need 3 media, or 2 when at least one is a video (enough movement)
+    const enough = idea.format === 'reel' ? media.length >= 3 || (media.length >= 2 && media.some((m) => m.kind === 'video')) : media.length >= 2;
+    if (!enough) throw new Error('Zu wenig freigegebenes Material für dieses Format');
     db.patch('posts', post.id, { step: 'Regie & Schnittplan' });
     const { plan, refs } = await directorCall(idea, media, post);
 

@@ -26,7 +26,7 @@ export async function importInbox() {
   const errors = [];
   for (const f of await list(dir)) {
     const file = path.join(dir, f);
-    const name = f.replace(/^\d{8,}[-_]/, '');
+    const name = f.replace(/^\d{8,}[-_]([0-9a-f]{4}-)?/, '');
     try {
       const { media, duplicate } = await registerUpload(file, { filename: name, mime: MIME[path.extname(name).toLowerCase()], source: 'inbox' });
       if (duplicate) dupes++;

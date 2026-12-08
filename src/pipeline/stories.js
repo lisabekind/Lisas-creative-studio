@@ -16,6 +16,16 @@ function km(a, b) {
 
 const t = (m) => new Date(m.takenAt).getTime();
 
+// Same afternoon, different topic (hotel → market) must not become one story:
+// themes are compatible when unknown or when they share a meaningful word.
+const words = (x) => new Set(String(x || '').toLowerCase().split(/[^a-zäöüß0-9]+/).filter((w) => w.length > 4));
+function sameTheme(a, b) {
+  const A = words(a), B = words(b);
+  if (!A.size || !B.size) return true;
+  for (const w of A) if (B.has(w)) return true;
+  return false;
+}
+
 export function clusterMedia() {
   const unassigned = db.find('media', (m) => m.status === 'analyzed' && !m.storyId).sort((a, b) => t(a) - t(b));
   if (!unassigned.length) return 0;
@@ -25,9 +35,10 @@ export function clusterMedia() {
   for (const m of unassigned) {
     const mt = t(m);
     let target = stories.find((s) => mt >= new Date(s.start).getTime() - GAP_MS && mt <= new Date(s.end).getTime() + GAP_MS
-      && (!s.gps || !m.gps || km(s.gps, m.gps) < MAX_KM));
+      && (!s.gps || !m.gps || km(s.gps, m.gps) < MAX_KM)
+      && sameTheme(s.theme, m.analysis?.themeGuess));
     if (!target) {
-      target = { id: newId('s_'), mediaIds: [], start: m.takenAt, end: m.takenAt, gps: m.gps || null, title: null, needsNaming: true, createdAt: now() };
+      target = { id: newId('s_'), mediaIds: [], start: m.takenAt, end: m.takenAt, gps: m.gps || null, theme: m.analysis?.themeGuess || '', title: null, needsNaming: true, createdAt: now() };
       stories.push(target);
     }
     target.mediaIds.push(m.id);
