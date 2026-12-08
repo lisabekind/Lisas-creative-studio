@@ -103,7 +103,7 @@ const handlers = {
     setBlur(e.id, e.off);
   },
   'media.emoji'(e) {
-    if (EMOJI[e.emoji]) changeEmoji(e.id, e.emoji);
+    if (EMOJI[e.emoji] || e.size) changeEmoji(e.id, EMOJI[e.emoji] ? e.emoji : null, e.size);
   },
   'post.hook'(e) {
     const p = db.get('posts', e.id);

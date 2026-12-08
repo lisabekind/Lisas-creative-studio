@@ -42,7 +42,7 @@ const localApply = {
   'post.approve': (e) => { const p = get('posts', e.id); if (p) patch('posts', e.id, { status: 'approved', approvedAt: e.at, caption: e.caption || p.caption }); },
   'post.revise': (e) => patch('posts', e.id, { status: 'revising', revisionRequest: e.comment, step: 'Wartet auf den nächsten Studio-Lauf' }),
   'post.discard': (e) => patch('posts', e.id, { status: 'discarded' }),
-  'media.emoji': (e) => { const m = get('media', e.id); if (m?.mask) patch('media', e.id, { restricted: true, masked: false, restrictedReason: 'Kind erkennbar – Gesicht wird mit Emoji abgedeckt', mask: { ...m.mask, state: 'pending', faces: m.mask.faces.map((f) => ({ ...f, emoji: e.emoji })) } }); },
+  'media.emoji': (e) => { const m = get('media', e.id); if (m?.mask) patch('media', e.id, { restricted: true, masked: false, restrictedReason: 'Kind erkennbar – Gesicht wird mit Emoji abgedeckt', mask: { ...m.mask, state: 'pending', ...(e.size ? { pad: { klein: 1.2, normal: 1.6, gross: 2.0 }[e.size] } : {}), faces: m.mask.faces.map((f) => ({ ...f, emoji: e.emoji || f.emoji })) } }); },
   'media.story': (e) => { const m = get('media', e.id); if (!m) return; const old = m.storyId && get('stories', m.storyId); if (old) patch('stories', old.id, { mediaIds: old.mediaIds.filter((x) => x !== e.id) }); let t = e.storyId && e.storyId !== 'new' && get('stories', e.storyId); if (!t) t = put('stories', { id: `tmp_s_${e.at}`, mediaIds: [], title: e.title || 'Neue Story', start: m.takenAt, end: m.takenAt }); patch('stories', t.id, { mediaIds: [...new Set([...t.mediaIds, e.id])] }); patch('media', e.id, { storyId: t.id, storyLocked: true }); },
   'media.blur': (e) => { const m = get('media', e.id); if (m?.mask) patch('media', e.id, { noBlur: !!e.off, mask: { ...m.mask, state: 'pending' } }); },
   'post.recaption': (e) => { const p = get('posts', e.id); if (p) patch('posts', e.id, { recaptionPending: true, ...(p.status === 'approved' ? { status: 'ready' } : {}) }); },
@@ -104,7 +104,7 @@ const mediaCard = (m) => m && ({
   id: m.id, kind: m.kind, thumb: thumb(m), display: blobUrl(m.displayKey), original: m.kind === 'video' ? blobUrl(m.originalKey) : null,
   takenAt: m.takenAt, duration: m.duration, status: m.status, description: m.analysis?.description, tags: m.analysis?.tags || [],
   quality: m.analysis?.quality, potential: m.analysis?.contentPotential, storyId: m.storyId, restricted: !!m.restricted && !m.released,
-  restrictedReason: m.restrictedReason, released: !!m.released, blurCount: m.mask?.blur?.length || 0, noBlur: !!m.noBlur, storyLocked: !!m.storyLocked, masked: m.maskedKey ? blobUrl(m.maskedKey) : null, maskState: m.mask?.state || null, maskEmoji: m.mask?.faces?.[0]?.emoji || null, faceCount: m.mask?.faces?.length || 0, excluded: !!m.excluded, used: m.usedInPosts?.length || 0, error: m.error || null, lisaNote: m.lisaNote || '',
+  restrictedReason: m.restrictedReason, released: !!m.released, blurCount: m.mask?.blur?.length || 0, noBlur: !!m.noBlur, storyLocked: !!m.storyLocked, masked: m.maskedKey ? blobUrl(m.maskedKey) : null, maskState: m.mask?.state || null, maskEmoji: m.mask?.faces?.[0]?.emoji || null, faceCount: m.mask?.faces?.length || 0, maskSize: m.mask?.pad ? (m.mask.pad < 1.4 ? 'klein' : m.mask.pad > 1.8 ? 'gross' : 'normal') : 'normal', excluded: !!m.excluded, used: m.usedInPosts?.length || 0, error: m.error || null, lisaNote: m.lisaNote || '',
 });
 function ideaCard(i) {
   const stories = (i.storyIds || []).map((id) => get('stories', id)).filter(Boolean);
@@ -184,7 +184,7 @@ const routes = [
   ['PUT', /^\/api\/media\/([^/]+)\/emoji$/, async (q, b, [, id]) => {
     const m = get('media', id);
     if (!m?.mask?.faces?.length) throw err('Bei diesem Foto gibt es nichts abzudecken', 409);
-    await send('media.emoji', { id, emoji: String(b.emoji || '') });
+    await send('media.emoji', { id, emoji: String(b.emoji || ''), ...(['klein', 'normal', 'gross'].includes(b.size) ? { size: b.size } : {}) });
     return mediaCard(get('media', id));
   }],
   ['PUT', /^\/api\/posts\/([^/]+)\/hook$/, async (q, b, [, id]) => {

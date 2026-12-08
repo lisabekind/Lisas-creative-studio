@@ -693,7 +693,7 @@ async function mediaSheet(id) {
     ${m.faceCount ? `<section class="card" style="margin-top:14px"><b>Levi geschützt</b>
       <p class="small" style="margin:6px 0 10px">${{ ok: `${m.faceCount === 1 ? 'Das Gesicht ist' : 'Die Gesichter sind'} mit ${EMOJI[m.maskEmoji] || '⭐'} abgedeckt und geprüft. Nur diese Version wird verwendet.`, pending: `Wird beim nächsten Studio-Lauf mit ${EMOJI[m.maskEmoji] || '⭐'} abgedeckt und danach geprüft.`, check: 'Abgedeckt – die Kontrolle läuft beim nächsten Studio-Lauf.', failed: 'Das Abdecken hat nicht sicher geklappt – das Foto bleibt gesperrt.' }[m.maskState] || ''}</p>
       ${m.masked && m.maskState === 'ok' ? `<img src="${h(m.masked)}" alt="" style="border-radius:12px;max-height:40vh;margin:0 auto 10px">` : ''}
-      <button class="btn soft block" id="emo">Anderes Emoji wählen</button></section>` : ''}
+      <button class="btn soft block" id="emo">Emoji oder Größe ändern</button></section>` : ''}
     ${m.restrictedReason ? `<p class="card small" style="margin-top:14px"><b>Datenschutz:</b> zurückgehalten – ${h(m.restrictedReason)}.${m.released ? ' Von dir freigegeben.' : ''}</p>` : ''}
     <div class="stack" style="margin-top:14px">
       ${m.restrictedReason && !m.restrictedReason.startsWith('Kind erkennbar') ? `<button class="btn soft block" id="rel">${m.released ? 'Wieder sperren' : 'Für Produktionen freigeben'}</button>` : ''}
@@ -705,7 +705,10 @@ async function mediaSheet(id) {
     $('#mStory', el).onclick = () => storyPicker(id, m.story?.id, () => { close(); route(); });
     $('#mBlur', el)?.addEventListener('click', async () => { try { await api(`/api/media/${id}/blur`, { method: 'PUT', body: { off: !m.noBlur } }); close(); toast(m.noBlur ? 'Wird wieder weichgezeichnet' : 'Wird beim nächsten Studio-Lauf ohne Weichzeichnen erstellt'); } catch (e) { toast(e.message); } });
     $('#emo', el)?.addEventListener('click', () => sheet(`<h2>Emoji für Levi</h2><p class="small">Wird beim nächsten Studio-Lauf neu aufgeklebt und geprüft.</p>
+      <div class="kicker muted" style="margin-top:12px">Größe</div><div class="seg" style="margin:6px 0 4px">${[['klein', 'Kleiner'], ['normal', 'Normal'], ['gross', 'Größer']].map(([k, v]) => `<button data-size="${k}" class="${k === m.maskSize ? 'on' : ''}">${v}</button>`).join('')}</div>
+      <p class="small" style="margin:0 0 6px">Kleiner = nur das Gesicht ist bedeckt, Hände und Getränk bleiben sichtbar. Die Kontrolle prüft danach, ob wirklich nichts vom Gesicht zu sehen ist.</p>
       <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px">${Object.entries(EMOJI).map(([k, v]) => `<button data-emo="${k}" style="font-size:30px;padding:8px 0;border:0;border-radius:12px;background:${k === m.maskEmoji ? 'var(--peach,#E9B796)' : 'transparent'}">${v}</button>`).join('')}</div>`, (el2, close2) => {
+      el2.querySelectorAll('[data-size]').forEach((b) => b.addEventListener('click', async () => { try { await api(`/api/media/${id}/emoji`, { method: 'PUT', body: { emoji: m.maskEmoji, size: b.dataset.size } }); close2(); close(); toast(`Emoji wird beim nächsten Studio-Lauf ${b.textContent.toLowerCase()} aufgeklebt`); } catch (e) { toast(e.message); } }));
       el2.querySelectorAll('[data-emo]').forEach((b) => b.addEventListener('click', async () => { try { await api(`/api/media/${id}/emoji`, { method: 'PUT', body: { emoji: b.dataset.emo } }); close2(); close(); toast(`${b.textContent} kommt beim nächsten Studio-Lauf drauf`); } catch (e) { toast(e.message); } }));
     }));
     $('#mSave', el).onclick = async () => { try { await api(`/api/media/${id}/note`, { method: 'PUT', body: { text: $('#mNote', el).value } }); toast('Gespeichert – das Team nutzt es ab dem nächsten Studio-Lauf'); } catch (e) { toast(e.message); } };

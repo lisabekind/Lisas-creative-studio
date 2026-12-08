@@ -19,7 +19,8 @@ Prüfe streng: Ist irgendwo noch ein Kindergesicht ganz oder teilweise erkennbar
 Erwachsene sind egal. Ein Hinterkopf, Haare, Hände oder der Körper eines Kindes sind in Ordnung. Im Zweifel: childFaceVisible = true.`;
 
 async function render(m) {
-  const pad = PADS[Math.min(m.mask.attempt, PADS.length) - 1];
+  // Lisa can choose a smaller/larger sticker (mask.pad); a failed check enlarges it
+  const pad = m.mask.pad ? m.mask.pad * (m.mask.attempt > 1 ? 1.35 : 1) : PADS[Math.min(m.mask.attempt, PADS.length) - 1];
   const buf = await maskFaces(await storage.get(m.displayKey), m.mask.faces || [], { pad, blur: m.noBlur ? [] : m.mask.blur || [] });
   const key = await storage.put(`media/${m.id}/masked-${m.mask.attempt}.jpg`, buf, 'image/jpeg');
   const thumb = await sharp(buf).resize({ width: 480, height: 480, fit: 'inside' }).jpeg({ quality: 78 }).toBuffer();
@@ -85,8 +86,10 @@ export function setBlur(id, off) {
 }
 
 /** Lisa picks another emoji in the app. */
-export function changeEmoji(id, emoji) {
+export const EMOJI_SIZES = { klein: 1.2, normal: 1.6, gross: 2.0 };
+export function changeEmoji(id, emoji, size) {
   const m = db.get('media', id);
   if (!m?.mask?.faces?.length) return;
-  db.patch('media', id, { restricted: true, masked: false, restrictedReason: 'Kind erkennbar – Gesicht wird mit Emoji abgedeckt', mask: { ...m.mask, state: 'pending', attempt: 1, faces: m.mask.faces.map((f) => ({ ...f, emoji })) } });
+  const pad = EMOJI_SIZES[size] || m.mask.pad || null;
+  db.patch('media', id, { restricted: true, masked: false, restrictedReason: 'Kind erkennbar – Gesicht wird mit Emoji abgedeckt', mask: { ...m.mask, state: 'pending', attempt: 1, pad, faces: m.mask.faces.map((f) => ({ ...f, emoji: emoji || f.emoji })) } });
 }
