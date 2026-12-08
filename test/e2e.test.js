@@ -49,7 +49,7 @@ test('full pipeline: inbox → analyse → stories → radar → production → 
   await ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-t', '4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-metadata', 'creation_time=2025-12-06T17:35:00Z', vid]);
   await fs.copyFile(vid, path.join(dataDir, 'clip-copy.mp4'));
 
-  await fs.writeFile(path.join(inbox, '20251206180000-ctx-ab12.context.json'), JSON.stringify({ files: ['20251206173000-test0.jpg'], text: 'Weihnachtsmarkt in Westerstede' }));
+  await fs.writeFile(path.join(inbox, '20251206180000-ctx-ab12.context.json'), JSON.stringify({ files: '20251206173000-test0.jpg\n', text: 'Weihnachtsmarkt in Westerstede' }));
 
   const r = await run();
   assert.equal(r.inbox.imported, 5, JSON.stringify(r.inbox));

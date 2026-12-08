@@ -30,7 +30,9 @@ export async function importInbox() {
     try {
       const c = JSON.parse(await fsp.readFile(path.join(dir, f), 'utf8'));
       const text = String(c.text || '').trim().slice(0, 3000);
-      if (text) for (const name of c.files || []) notes.set(name, text);
+      // the app sends an array; the iPhone shortcut sends the names as text, one per line
+      const files = Array.isArray(c.files) ? c.files : String(c.files || '').split(/[\n,]+/);
+      if (text) for (const name of files.map((x) => String(x).trim()).filter(Boolean)) notes.set(name, text);
     } catch { /* ignore broken file */ }
     await fsp.rm(path.join(dir, f), { force: true });
   }
