@@ -8,7 +8,8 @@
 //   node src/cli.js status                short overview
 //   node src/cli.js vapid                 print the public push key for the app
 //
-// Global option: --data <dir> (default: $DATA_DIR or ./data)
+// Global option: --data <dir> (default: $DATA_DIR, else the sibling folder
+// ending in creative-studio-data, else ./data)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,6 +20,12 @@ const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return null; c
 const bool = (name) => { const i = argv.indexOf(name); if (i < 0) return false; argv.splice(i, 1); return true; };
 const dataArg = flag('--data');
 if (dataArg) process.env.DATA_DIR = path.resolve(dataArg);
+else if (!process.env.DATA_DIR) {
+  // Scheduled run: the data repository is checked out next to the app (any letter case).
+  const appDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const sib = fs.readdirSync(path.dirname(appDir)).find((d) => /creative-studio-data$/i.test(d) && fs.statSync(path.join(path.dirname(appDir), d)).isDirectory());
+  if (sib) process.env.DATA_DIR = path.join(path.dirname(appDir), sib);
+}
 const newRun = bool('--new-run');
 const [cmd, ...rest] = argv;
 

@@ -3,7 +3,7 @@
 // device's GitHub key (kept in IndexedDB) and cached on the device.
 const SHELL_CACHE = 'lcs-shell-v2';
 const MEDIA_CACHE = 'lcs-media-v1';
-const BASE = new URL('./', self.location).pathname; // e.g. /little-creative-studio/
+const BASE = new URL('./', self.location).pathname; // e.g. /Lisas-creative-studio/
 const SHELL = ['./', 'styles.css', 'app.js', 'store.js', 'gh.js', 'fonts/Fraunces.woff2', 'fonts/Fraunces-Italic.woff2', 'fonts/Manrope.woff2', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL_CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -83,8 +83,8 @@ self.addEventListener('fetch', (e) => {
 
 self.addEventListener('push', (e) => {
   let data = {};
-  try { data = e.data.json(); } catch { data = { title: 'Little Creative Studio', body: e.data?.text() }; }
-  e.waitUntil(self.registration.showNotification(data.title || 'Little Creative Studio', { body: data.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: data.url || './' } }));
+  try { data = e.data.json(); } catch { data = { title: 'Lisas Creative Studio', body: e.data?.text() }; }
+  e.waitUntil(self.registration.showNotification(data.title || 'Lisas Creative Studio', { body: data.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: data.url || './' } }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

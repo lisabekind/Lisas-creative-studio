@@ -17,7 +17,7 @@ export async function writeBriefing() {
   const res = await aiJson({
     purpose: 'briefing',
     key: `briefing-${today}`,
-    system: `Du schreibst als Little Creative Studio (Lisas Social-Media-Team) das tägliche Briefing für Lisa. Ton: warm, knapp, konkret, wie eine gute Kollegin. Keine Floskeln, keine Übertreibung. Du duzt Lisa.\n\n${brandBrief()}`,
+    system: `Du schreibst als Lisas Creative Studio (Lisas Social-Media-Team) das tägliche Briefing für Lisa. Ton: warm, knapp, konkret, wie eine gute Kollegin. Keine Floskeln, keine Übertreibung. Du duzt Lisa.\n\n${brandBrief()}`,
     content: `Heute: ${today}
 Neue Medien seit gestern: ${newMedia}
 Warten auf Freigabe: ${ready.map((p) => `${p.title} (${p.format})`).join('; ') || 'nichts'}

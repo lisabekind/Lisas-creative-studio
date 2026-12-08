@@ -4,7 +4,7 @@ import { db } from './db.js';
 
 export const BRAND = {
   handle: 'lisa.be.kind',
-  studio: 'Little Creative Studio',
+  studio: 'Lisas Creative Studio',
   colors: {
     linen: '#F1E8DD',     // Basis
     raspberry: '#AD1F55', // Signatur

@@ -5,7 +5,7 @@ Beim nächsten Studio-Lauf werden sie importiert, analysiert und einsortiert.
 Du benennst, verschlagwortest und sortierst nichts.
 
 Du brauchst:
-- dein Daten-Repository, z. B. `lisa/little-creative-studio-data`
+- dein Daten-Repository, `lisabekind/Lisas-Creative-studio-data`
 - deinen GitHub-Zugangsschlüssel, denselben wie in der App (Einstellungen → „Upload-Adresse & Schlüssel kopieren“)
 
 ## Variante A: Automatisch jeden Abend (empfohlen)
@@ -19,7 +19,7 @@ Du brauchst:
       1. Nur Fotos: **Bild konvertieren** → JPEG, Qualität 0.9, *Metadaten beibehalten* an.
          Videos lässt du unverändert. Bei Videos über ca. 90 MB stelle vorher in den Kamera-Einstellungen 1080p ein.
       2. **Base64-Codierung**: Eingabe ist das Wiederholungsobjekt, *Zeilenumbrüche: Keine*.
-      3. **Text**: `https://api.github.com/repos/<DEIN-NAME>/little-creative-studio-data/contents/inbox/` + **Aktuelles Datum** (Format `yyyyMMddHHmmss`) + `-` + **Name** des Wiederholungsobjekts + Dateiendung.
+      3. **Text**: `https://api.github.com/repos/lisabekind/Lisas-Creative-studio-data/contents/inbox/` + **Aktuelles Datum** (Format `yyyyMMddHHmmss`) + `-` + **Name** des Wiederholungsobjekts + Dateiendung.
       4. **Inhalte von URL abrufen**:
          - URL: der Text aus Schritt 3
          - Methode: **PUT**

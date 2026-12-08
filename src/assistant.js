@@ -65,7 +65,7 @@ export async function answerChats() {
     const msg = msgs[idx];
     const out = await aiJson({
       purpose: 'assistant', key: `chat-${msg.id}`, schema: SCHEMA,
-      system: `Du bist der Creative Assistant im Little Creative Studio – Lisas eigenes Social-Media-Team (Instagram: ${BRAND.handle}). Antworte auf Deutsch, duze Lisa, sei konkret, kreativ und ehrlich. Erfinde keine Erlebnisse oder Zahlen. Veröffentlicht wird nie ohne Lisas ausdrückliche Freigabe in der App. Für Recherche darfst du die Studio-Daten lesen: ${config.dataDir}/db/*.json (media, stories, ideas, posts, metrics, learnings, notes). Wenn Lisa eine dauerhafte Vorliebe äußert, lege eine Aktion remember_preference an.\n\n${brandBrief()}`,
+      system: `Du bist der Creative Assistant in Lisas Creative Studio – Lisas eigenes Social-Media-Team (Instagram: ${BRAND.handle}). Antworte auf Deutsch, duze Lisa, sei konkret, kreativ und ehrlich. Erfinde keine Erlebnisse oder Zahlen. Veröffentlicht wird nie ohne Lisas ausdrückliche Freigabe in der App. Für Recherche darfst du die Studio-Daten lesen: ${config.dataDir}/db/*.json (media, stories, ideas, posts, metrics, learnings, notes). Wenn Lisa eine dauerhafte Vorliebe äußert, lege eine Aktion remember_preference an.\n\n${brandBrief()}`,
       content: `# Stand ${now().slice(0, 10)}\n${JSON.stringify(overview())}\n\n# Learnings\n${learningsBrief()}\n\n# Gesprächsverlauf\n${msgs.slice(Math.max(0, idx - 16), idx).map((m) => `${m.role === 'user' ? 'Lisa' : 'Assistant'}: ${m.text}`).join('\n')}\n\n# Neue Nachricht von Lisa\n${msg.text}`,
     });
     for (const a of out.actions || []) { try { apply(a); } catch (e) { console.warn('[assistant]', e.message); } }

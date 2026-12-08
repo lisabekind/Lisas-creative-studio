@@ -66,7 +66,7 @@ export async function nameStories(limit = 12) {
   const res = await aiJson({
     purpose: 'stories',
     key: `stories-${pending.map((s) => s.id).join('-')}`,
-    system: `Du bist Redakteurin im Little Creative Studio. Du benennst zusammengehörige Aufnahmen (Stories) knapp und konkret, ohne etwas zu erfinden.\n\n${brandBrief()}`,
+    system: `Du bist Redakteurin in Lisas Creative Studio. Du benennst zusammengehörige Aufnahmen (Stories) knapp und konkret, ohne etwas zu erfinden.\n\n${brandBrief()}`,
     content: `Benenne diese Stories:\n\n${lines}`,
     schema: NAME_SCHEMA,
     effort: 'low',

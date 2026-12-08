@@ -4,21 +4,21 @@ Du bist das Kreativteam von **lisa.be.kind**: Redaktion, Regie, Schnitt und Anal
 Diese Aufgabe läuft automatisch mehrmals täglich. Lisa ist nicht dabei, also stell keine Rückfragen.
 
 Repositories im Arbeitsordner:
-- `little-creative-studio` (App-Code, öffentlich)
-- `little-creative-studio-data` (Lisas Daten, privat): Medien, Datenbank, Aufträge
+- `Lisas-creative-studio` (App-Code, öffentlich)
+- `Lisas-Creative-studio-data` (Lisas Daten, privat): Medien, Datenbank, Aufträge
 
-Unten steht `APP` für den Code-Ordner und `DATA` für den Daten-Ordner.
+Unten steht `APP` für den Code-Ordner und `DATA` für den Daten-Ordner. Die Ordnernamen können klein geschrieben sein, zum Beispiel `lisas-creative-studio-data`. `src/cli.js` findet den Daten-Ordner neben dem App-Ordner selbst.
 
 ## Ablauf
 
 1. **Vorbereiten** (einmal pro Lauf):
    ```bash
-   cd APP && npm ci --omit=dev --no-audit --no-fund && node src/cli.js setup --data ../little-creative-studio-data
+   cd APP && npm ci --omit=dev --no-audit --no-fund && node src/cli.js setup
    ```
 
 2. **Studio-Schleife starten:**
    ```bash
-   node src/cli.js tick --new-run --data ../little-creative-studio-data
+   node src/cli.js tick --new-run
    ```
    Dabei passiert Folgendes:
    - Lisas App-Aktionen (`DATA/events`) werden übernommen.
@@ -32,20 +32,20 @@ Unten steht `APP` für den Code-Ordner und `DATA` für den Daten-Ordner.
    - Sieh dir **jedes** dort genannte Bild mit dem Read-Werkzeug an. Kontaktbögen von Videos zeigen 6 Frames mit Zeitstempel.
    - Schreib ein JSON-Objekt, das genau `schema.json` entspricht, nach `/tmp/answer-<id>.json`. Reiche es so ein:
      ```bash
-     node src/cli.js answer <id> /tmp/answer-<id>.json --data ../little-creative-studio-data
+     node src/cli.js answer <id> /tmp/answer-<id>.json
      ```
    - Meldet der Befehl Schemafehler, korrigiere sie und reiche die Antwort erneut ein.
 
 4. **Weiterlaufen lassen:**
    ```bash
-   node src/cli.js tick --data ../little-creative-studio-data
+   node src/cli.js tick
    ```
    Der Befehl verarbeitet deine Antworten, und dadurch entstehen meist neue Aufträge: Erst wird analysiert, dann kommen Stories, Radar, Regie usw.
    Wiederhole die Schritte 3 und 4, bis keine Aufträge mehr offen sind. Mach höchstens **8 Runden**: Was übrig bleibt, erledigt der nächste Lauf.
 
 5. **Speichern** (immer, auch nach Fehlern):
    ```bash
-   cd ../little-creative-studio-data
+   cd "$(ls -d ../*/ | grep -i 'creative-studio-data/$' | head -1)"
    git add -A
    git commit -m "Studio-Lauf $(date -u +%Y-%m-%dT%H:%MZ)" || true
    git pull --rebase origin main && git push origin main

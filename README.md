@@ -1,4 +1,4 @@
-# Little Creative Studio
+# Lisas Creative Studio
 
 *The creative home of lisa.be.kind.* Ein autonomes Social-Media-Team in der Cloud, bedient vom iPhone.
 
@@ -52,18 +52,18 @@ App (GitHub Pages) liest db/*.json und Medien direkt über die GitHub-API  ◄�
 ## Einmalige Einrichtung (ca. 15 Minuten)
 
 1. **Zwei Repositories** bei GitHub (kostenloses Konto):
-   - `little-creative-studio`: **öffentlich**, dieser Code. Aktiviere unter Settings → Pages → Source **GitHub Actions**. Die App ist dann unter `https://<name>.github.io/little-creative-studio/` erreichbar.
-   - `little-creative-studio-data`: **privat**, anfangs leer (nur README).
+   - `Lisas-creative-studio`: **öffentlich**, dieser Code. Aktiviere unter Settings → Pages → Source **GitHub Actions**. Die App ist dann unter `https://lisabekind.github.io/Lisas-creative-studio/` erreichbar.
+   - `Lisas-Creative-studio-data`: **privat**, anfangs leer (nur README).
 2. **Zugangsschlüssel für die App:**
    - GitHub → Settings → Developer settings → *Fine-grained tokens* → neu.
-   - Repository access: **nur** `little-creative-studio-data`.
+   - Repository access: **nur** `Lisas-Creative-studio-data`.
    - Permissions: **Contents: Read and write**.
    - Ablauf: z. B. 1 Jahr.
 3. **App aufs iPhone:** Öffne die Pages-Adresse in Safari → Teilen → **Zum Home-Bildschirm**. Öffne die App von dort, trage Repository und Schlüssel ein und aktiviere unter Einstellungen die Benachrichtigungen.
 4. **Studio-Lauf planen:** Lege auf claude.ai/code eine geplante Aufgabe an.
    - Repositories: **beide**.
    - Zeitplan: z. B. 7:00, 13:00 und 19:00.
-   - Prompt: „Führe den Studio-Lauf aus, wie in little-creative-studio/ROUTINE.md beschrieben.“
+   - Prompt: „Führe den Studio-Lauf aus, wie in Lisas-creative-studio/ROUTINE.md beschrieben.“
    - Für das Daten-Repository Pushes auf `main` erlauben.
    - Netzwerk: Standard reicht. Für Push-Benachrichtigungen die Hosts `web.push.apple.com` (bzw. die Push-Dienste der Browser) erlauben, für Insights `graph.instagram.com`.
 5. **Import vom iPhone:** siehe `docs/iphone-kurzbefehl.md`.

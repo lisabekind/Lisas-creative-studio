@@ -1,4 +1,4 @@
-// Little Creative Studio – PWA client (no build step, hosted on GitHub Pages).
+// Lisas Creative Studio – PWA client (no build step, hosted on GitHub Pages).
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -71,7 +71,7 @@ function shell(content, { title, back } = {}) {
   app.innerHTML = `
     <div class="app">
       <header class="topbar">
-        ${back ? `<a class="iconbtn" href="${back}" aria-label="Zurück">${I.back}</a>` : '<a class="brandmark" href="#/">Little <em>Creative</em> Studio</a>'}
+        ${back ? `<a class="iconbtn" href="${back}" aria-label="Zurück">${I.back}</a>` : '<a class="brandmark" href="#/">Lisas <em>Creative</em> Studio</a>'}
         ${title ? `<span class="kicker muted">${h(title)}</span>` : ''}
         <button class="iconbtn" id="uploadBtn" aria-label="Medien hinzufügen">${I.plus}</button>
       </header>
@@ -612,10 +612,10 @@ function renderConnect() {
   const saved = gh.conn() || {};
   app.innerHTML = `<div class="login">
     <div class="kicker">lisa.be.kind</div>
-    <h1 style="margin:10px 0 6px">Little <em>Creative</em> Studio</h1>
+    <h1 style="margin:10px 0 6px">Lisas <em>Creative</em> Studio</h1>
     <p class="lead" style="margin-bottom:22px">The creative home of lisa.be.kind</p>
     <form id="lf" class="stack">
-      <label class="field"><span>Daten-Repository</span><input id="repo" placeholder="dein-name/little-creative-studio-data" value="${h(saved.owner ? `${saved.owner}/${saved.repo}` : '')}" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+      <label class="field"><span>Daten-Repository</span><input id="repo" placeholder="lisabekind/Lisas-Creative-studio-data" value="${h(saved.owner ? `${saved.owner}/${saved.repo}` : '')}" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
       <label class="field"><span>Zugangsschlüssel (GitHub)</span><input type="password" id="tk" placeholder="github_pat_…" autocomplete="off" required></label>
       <button class="btn primary block">Studio öffnen</button>
       <p class="small">Der Schlüssel bleibt auf diesem iPhone und öffnet nur dein privates Daten-Repository. Einrichtung: README, Abschnitt „Einmalige Einrichtung“.</p>

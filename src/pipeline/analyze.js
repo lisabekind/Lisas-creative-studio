@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import { db, now } from '../db.js';
 import { storage } from '../storage.js';
 
-const SYSTEM = () => `Du bist die Bildredaktion des "Little Creative Studio" – des Social-Media-Teams der Creatorin Lisa (Instagram: lisa.be.kind).
+const SYSTEM = () => `Du bist die Bildredaktion von „Lisas Creative Studio“ – des Social-Media-Teams der Creatorin Lisa (Instagram: lisa.be.kind).
 Du analysierst Fotos und Videos aus Lisas Medienarchiv, damit das Team später entscheiden kann, was daraus für Instagram entstehen kann.
 
 Arbeitsweise:
