@@ -272,6 +272,7 @@ async function viewIdea(id) {
       <div><dt>Strategische Begründung</dt><dd>${h(i.rationale)}</dd></div>
       <div><dt>Zielgruppe</dt><dd>${h(i.audience)}</dd></div>
       <div><dt>Mehrwert</dt><dd>${h(i.value)}</dd></div>
+      ${i.filter ? `<div><dt>Content-Filter</dt><dd><b>${['mehrwert', 'perspektive', 'visuell', 'payoff', 'stimme'].reduce((a, k) => a + (i.filter[k] || 0), 0)}/10</b> · ${{ reel: 'wird Reel', carousel: 'wird Carousel', story: 'eher als Story', archiv: 'bleibt im Archiv' }[i.decision] || ''}<div class="small" style="margin-top:4px">Mehrwert ${i.filter.mehrwert} · Perspektive ${i.filter.perspektive} · Visuell ${i.filter.visuell} · Payoff ${i.filter.payoff} · Stimme ${i.filter.stimme}</div>${i.storyLine ? `<div class="small" style="margin-top:4px">${h(i.storyLine)}</div>` : ''}${i.why ? `<div class="small">${h(i.why)}</div>` : ''}</dd></div>` : ''}
       <div><dt>Reichweitenpotenzial</dt><dd><div class="row">${meter(i.reachPotential)}<b>${i.reachPotential}/10</b></div><div class="small" style="margin-top:4px">${h(i.reachReason)}</div></dd></div>
       <div><dt>Empfohlener Zeitpunkt</dt><dd>${h(fmtDate(i.plannedDate || i.recommendedDate))}, ${h(i.plannedTime || i.recommendedTime)}<div class="small">${h(i.timingReason)}</div></dd></div>
       ${i.seasonalHook ? `<div><dt>Anlass</dt><dd>${h(i.seasonalHook)}</dd></div>` : ''}

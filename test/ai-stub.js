@@ -25,7 +25,7 @@ export function stub({ purpose, content, schema }) {
   if (purpose === 'radar') {
     const sid = text.match(/Story (s_[a-f0-9]+)/)[1];
     const d = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
-    const idea = (format, title) => ({ storyIds: [sid], title, idea: 'Abendlicher Rundgang.', hook: 'Der kleinste Weihnachtsmarkt mit dem größten Licht', format, rationale: 'Saisonal relevant', audience: 'Ausflügler', value: 'Ortstipp', reachPotential: 8, reachReason: 'Advent', pillar: 'Saisonale Momente', recommendedDate: d, recommendedTime: '18:30', timingReason: 'Feierabend', seasonalHook: '2. Advent' });
+    const idea = (format, title) => ({ storyIds: [sid], title, idea: 'Abendlicher Rundgang.', hook: 'Der kleinste Weihnachtsmarkt mit dem größten Licht', format, rationale: 'Saisonal relevant', audience: 'Ausflügler', value: 'Ortstipp', reachPotential: 8, reachReason: 'Advent', pillar: 'Saisonale Momente', recommendedDate: d, recommendedTime: '18:30', timingReason: 'Feierabend', seasonalHook: '2. Advent', storyLine: 'Wer zuschaut, bekommt einen Ortstipp, weil der Markt besonders leuchtet.', why: 'offen', filter: { mehrwert: 2, perspektive: 1, visuell: 2, payoff: 2, stimme: 1 }, decision: format });
     return { ideas: [idea('reel', 'Lichterrundgang'), idea('carousel', 'Marktguide')] };
   }
   if (purpose === 'produktion-reel') {

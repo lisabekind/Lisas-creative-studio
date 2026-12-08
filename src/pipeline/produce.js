@@ -1,5 +1,6 @@
 // Production: the AI "director" chooses material, dramaturgy, cuts, motion,
 // typography, caption, music and timing; then the renderer builds the assets.
+import { passesFilter } from './radar.js';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -439,7 +440,7 @@ export function nextToProduce() {
   const revision = db.find('posts', (p) => p.status === 'revising')[0];
   if (revision) return { ideaId: revision.ideaId, postId: revision.id };
   if (waiting >= Number(db.setting('production').maxReady || 4)) return null;
-  const idea = db.find('ideas', (i) => i.status === 'planned' && (i.productionErrors || 0) < 2)
+  const idea = db.find('ideas', (i) => i.status === 'planned' && (i.productionErrors || 0) < 2 && passesFilter(i))
     .sort((a, b) => (a.plannedDate || '9') < (b.plannedDate || '9') ? -1 : 1)[0];
   return idea ? { ideaId: idea.id } : null;
 }

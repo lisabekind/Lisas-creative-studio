@@ -24,6 +24,13 @@ const IDEA = S.obj({
   recommendedTime: S.str('HH:MM, Ortszeit'),
   timingReason: S.str(),
   seasonalHook: S.str('saisonaler Anlass oder leer'),
+  storyLine: S.str('„Wer zuschaut, bekommt …, weil …“ – konkret'),
+  why: S.str('„Lisa erzählt das, weil …“ – nur belegt (Material oder Lisas Notiz), sonst „offen: …“'),
+  filter: S.obj({
+    mehrwert: S.int('0–2 konkreter Mehrwert'), perspektive: S.int('0–2 persönliche Perspektive'), visuell: S.int('0–2 visuelle Tragfähigkeit'),
+    payoff: S.int('0–2 ehrlicher Payoff'), stimme: S.int('0–2 Markenstimme'),
+  }, 'Content-Filter aus dem Design-Workbook'),
+  decision: S.enum(['reel', 'carousel', 'story', 'archiv'], 'ab 8/10 und ohne 0 bei Mehrwert/Payoff: reel oder carousel – sonst story oder archiv'),
 });
 const SCHEMA = S.obj({ ideas: S.arr(IDEA) });
 
@@ -121,6 +128,15 @@ Entwickle 4–8 neue, unterschiedliche Content-Ideen mit dem größten strategis
  * Keep the next 14 days filled at the configured cadence: pick the strongest
  * suggested ideas, respect recommended dates and avoid same-pillar clusters.
  */
+export function filterScore(i) {
+  const f = i.filter || {};
+  return ['mehrwert', 'perspektive', 'visuell', 'payoff', 'stimme'].reduce((a, k) => a + (Number(f[k]) || 0), 0);
+}
+export function passesFilter(i) {
+  if (!i.filter) return false;
+  return filterScore(i) >= 8 && i.filter.mehrwert > 0 && i.filter.payoff > 0 && ['reel', 'carousel'].includes(i.decision);
+}
+
 export function planCalendar() {
   const today = iso(new Date());
   const horizon = iso(addDays(new Date(), 14));
@@ -129,7 +145,8 @@ export function planCalendar() {
   let slotsFree = target - planned.filter((i) => i.plannedDate <= horizon).length;
   if (slotsFree <= 0) return 0;
   const taken = new Set(planned.map((i) => i.plannedDate));
-  const candidates = db.find('ideas', (i) => i.status === 'suggested')
+  // Workbook: relevance is a release condition – only ideas that pass the content filter get produced
+  const candidates = db.find('ideas', (i) => i.status === 'suggested' && passesFilter(i))
     .sort((a, b) => (b.reachPotential || 0) - (a.reachPotential || 0));
   const minGap = Math.max(1, Math.floor(7 / config.postsPerWeek) - 1);
   const tooClose = (date) => [...taken].some((d) => Math.abs((new Date(d) - new Date(date)) / 86400000) < minGap);
