@@ -7,7 +7,7 @@ import { ingestMedia } from '../media/ingest.js';
 import { analyzeBatch } from './analyze.js';
 import { clusterMedia, nameStories } from './stories.js';
 import { shouldRunRadar, runRadar, planCalendar } from './radar.js';
-import { produce, nextToProduce } from './produce.js';
+import { produce, nextToProduce, applyHook } from './produce.js';
 import { updateLearnings } from './learn.js';
 import { writeBriefing } from './briefing.js';
 import { answerChats } from '../assistant.js';
@@ -62,6 +62,12 @@ export async function tick({ only, newRun = false } = {}) {
   await step('stories', async () => nameStories());
   await step('radar', async () => (shouldRunRadar() ? runRadar() : 'nicht nötig'));
   await step('calendar', async () => planCalendar());
+
+  await step('hooks', async () => {
+    const done = [];
+    for (const p of db.find('posts', (x) => x.hookPending && ['ready', 'approved'].includes(x.status))) { await applyHook(p.id); done.push(p.title); }
+    return done.length ? done : 'nichts fällig';
+  });
 
   await step('produce', async () => {
     const done = [];

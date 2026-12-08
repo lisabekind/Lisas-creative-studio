@@ -26,7 +26,7 @@ export function stub({ purpose, content, schema }) {
   }
   if (purpose === 'produktion-reel') {
     return {
-      title: 'Lichterrundgang', hook: 'Der kleinste Markt mit dem größten Licht', kicker: 'Westerstede', concept: 'Einstieg → Details → Total',
+      title: 'Lichterrundgang', hook: 'Der kleinste Markt mit dem größten Licht', hookOptions: ['Der kleinste Markt mit dem größten Licht', 'Wer Lichter liebt, ist hier richtig', 'Westerstede leuchtet anders'], kicker: 'Westerstede', concept: 'Einstieg → Details → Total',
       segments: [
         { mediaRef: 'M1', start: 0, duration: 1.5, motion: 'push-in', focusX: 0.5, focusY: 0.4, text: { content: 'Der kleinste Markt mit dem größten Licht', style: 'hook', position: 'top' }, transition: 'cut', purpose: 'Hook' },
         { mediaRef: 'M2', start: 0.5, duration: 1.2, motion: 'static', focusX: 0.5, focusY: 0.5, text: { content: 'Westerstede', style: 'label', position: 'bottom' }, transition: 'cut', purpose: 'Ort' },
@@ -39,7 +39,7 @@ export function stub({ purpose, content, schema }) {
   }
   if (purpose === 'produktion-carousel') {
     return {
-      title: 'Marktguide', hook: 'Fünf Gründe für Westerstede', concept: 'Guide',
+      title: 'Marktguide', hook: 'Fünf Gründe für Westerstede', hookOptions: ['Fünf Gründe für Westerstede', 'Dein Adventsausflug', 'Klein, aber hell'], concept: 'Guide',
       slides: [
         { layout: 'cover', mediaRefs: ['M1'], kicker: 'Ortstipp', headline: 'Fünf Gründe für Westerstede', body: '', tone: 'linen', focusX: 0.5, focusY: 0.5, purpose: 'Hook' },
         { layout: 'photo-caption', mediaRefs: ['M2'], kicker: 'Lichter', headline: 'Abends am schönsten', body: 'Ab 17 Uhr.', tone: 'linen', focusX: 0.5, focusY: 0.5, purpose: 'Info' },

@@ -326,7 +326,8 @@ async function viewPost(id) {
       ${p.error ? `<p class="small" style="color:var(--raspberry)">${h(p.error)}</p>` : ''}
     </section>
 
-    ${ready ? `<div class="actions sec" style="margin-top:18px"><button class="btn primary" id="approve">Freigeben</button><button class="btn soft" id="revise">Überarbeiten</button><button class="btn ghost" id="discard">Verwerfen</button></div>` : ''}
+    ${ready && p.hookPending ? `<p class="sec card small" style="margin-top:18px">Neuer Hook gewählt – die neue Version kommt mit dem nächsten Studio-Lauf. Danach kannst du freigeben.</p>` : ""}
+    ${ready && !p.hookPending ? `<div class="actions sec" style="margin-top:18px"><button class="btn primary" id="approve">Freigeben</button><button class="btn soft" id="revise">Überarbeiten</button><button class="btn ghost" id="discard">Verwerfen</button></div>` : ''}
     ${approved ? `<section class="sec card stack" style="margin-top:18px"><span class="kicker">Veröffentlichen</span>
       <p class="small" style="margin:0">So geht’s: Caption kopieren, ${p.format === 'reel' ? 'Video' : 'Slides'} über „Sichern“ in deine Fotos legen und in Instagram posten. Dort kannst du auch die empfohlene Musik wählen.</p>
       <div class="actions two"><button class="btn primary" id="share">${p.format === 'reel' ? 'Video sichern' : `${p.slides.length} Slides sichern`}</button><button class="btn soft" id="copy">Caption kopieren</button></div>
@@ -334,7 +335,7 @@ async function viewPost(id) {
       <button class="btn ghost block" id="posted">Ich habe es selbst gepostet</button></section>` : ''}
     ${p.status === 'published' && p.permalink ? `<a class="btn soft block sec" href="${h(p.permalink)}" target="_blank" rel="noopener">Auf Instagram ansehen</a>` : ''}
 
-    <section class="sec"><div class="sec-head"><span class="kicker">Hook</span></div><p class="hook" style="margin:0">${h(p.hook)}</p></section>
+    ${hookSection(p)}
     <section class="sec"><div class="sec-head"><span class="kicker">Caption</span>${ready ? '<button class="linkbtn" id="editCap">Bearbeiten</button>' : ''}</div><div class="caption-box" id="cap">${h(p.caption)}</div></section>
     <section class="sec"><div class="sec-head"><span class="kicker">Musik</span></div>
       <p style="margin:0"><b>${h(p.music?.mood)}</b> · ${h(p.music?.genre)} · ${h(p.music?.bpm)} BPM</p>
@@ -354,6 +355,18 @@ async function viewPost(id) {
     ${p.feedback?.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Verlauf</span></div><ul class="journal">${p.feedback.map((f) => `<li><time>${h(rel(f.at))}</time><span>${h({ approve: 'Freigegeben', revise: 'Überarbeitung', discard: 'Verworfen' }[f.action] || f.action)}${f.comment ? `: „${h(f.comment)}“` : ''}</span></li>`).join('')}</ul></section>` : ''}
   `, { back: '#/studio' });
 
+  const pickHook = async (hook, custom) => {
+    try { await api(`/api/posts/${p.id}/hook`, { method: 'PUT', body: { hook, custom } }); toast(hook === p.hook ? 'Bleibt so' : 'Gewählt – wird beim nächsten Studio-Lauf ins Video eingebaut'); viewPost(p.id); } catch (e) { toast(e.message); }
+  };
+  document.querySelectorAll('[data-hook]').forEach((b) => b.addEventListener('click', () => pickHook(b.dataset.hook, false)));
+  $('#ownHook')?.addEventListener('click', () => sheet(`<h2>Eigener Hook</h2><p class="small">Kurz und in 1–2 Sekunden lesbar, z. B. „Wer Schokolade liebt, ist hier richtig“.</p>
+    <textarea id="c" maxlength="140" style="min-height:90px" placeholder="Dein Hook …"></textarea>
+    <div class="row" style="margin-top:8px"><button class="rec" id="hMic" type="button" aria-label="Diktieren">${I.mic}</button><span class="small grow" id="hInfo"></span></div>
+    <button class="btn primary block" id="ok" style="margin-top:12px">Diesen Hook verwenden</button>`, (el, close) => {
+    attachDictation($('#hMic', el), $('#c', el), $('#hInfo', el));
+    $('#ok', el).onclick = async () => { const v = $('#c', el).value.trim(); if (!v) return toast('Bitte einen Hook eingeben'); close(); await pickHook(v, true); };
+  }));
+
   let caption = p.caption;
   $('#editCap')?.addEventListener('click', () => sheet(`<h2>Caption bearbeiten</h2><textarea id="c" style="min-height:300px;margin-top:12px">${h(caption)}</textarea><button class="btn primary block" id="ok" style="margin-top:12px">Übernehmen</button>`, (el, close) => {
     $('#ok', el).onclick = () => { caption = $('#c', el).value; $('#cap').textContent = caption; close(); toast('Wird mit der Freigabe gespeichert'); };
@@ -369,6 +382,24 @@ async function viewPost(id) {
   $('#posted')?.addEventListener('click', async () => { await api(`/api/posts/${p.id}/posted`, { body: {} }); toast('Als veröffentlicht markiert'); viewPost(p.id); });
   $('#share')?.addEventListener('click', (e) => shareFiles(e.currentTarget, p.format === 'reel' ? [p.video] : p.slides, p.title));
   $('#shareCover')?.addEventListener('click', (e) => shareFiles(e.currentTarget, [p.cover], `${p.title} Cover`));
+}
+
+function hookSection(p) {
+  const editable = ['ready', 'approved'].includes(p.status);
+  const opts = [...new Set([p.hook, ...(p.hookOptions || []), ...(p.hookPending ? [p.hookPending] : [])].filter(Boolean))];
+  if (!editable) return `<section class="sec"><div class="sec-head"><span class="kicker">Hook</span></div><p class="hook" style="margin:0">${h(p.hook)}</p></section>`;
+  const chosen = p.hookPending || p.hook;
+  return `<section class="sec"><div class="sec-head"><span class="kicker">Hook${opts.length > 1 ? ' · wähle deinen Favoriten' : ''}</span></div>
+    <div class="stack" style="gap:8px">${opts.map((o) => {
+      const on = o === chosen;
+      const tag = o === p.hook ? (p.hookPending ? 'im Video – wird ersetzt' : 'im Video') : (o === p.hookPending ? 'wird eingebaut' : '');
+      return `<button class="card hookopt" data-hook="${h(o)}" style="text-align:left;display:flex;gap:12px;align-items:center;width:100%;border:2px solid ${on ? 'var(--raspberry)' : 'transparent'};cursor:pointer">
+        <span style="width:22px;height:22px;border-radius:50%;flex:none;border:2px solid var(--raspberry);display:grid;place-items:center;color:#fff;background:${on ? 'var(--raspberry)' : 'transparent'};font-size:13px">${on ? '✓' : ''}</span>
+        <span class="grow"><span class="hook" style="font-size:18px;display:block">${h(o)}</span>${tag ? `<span class="small">${tag}</span>` : ''}</span></button>`;
+    }).join('')}</div>
+    <button class="btn soft block" id="ownHook" style="margin-top:10px">＋ Eigenen Hook schreiben</button>
+    ${p.hookPending ? '<p class="small" style="margin-top:8px">Der neue Hook wird beim nächsten Studio-Lauf ins Video und in die erste Caption-Zeile eingebaut – ohne Zusatzkosten. Danach gibst du die neue Version frei.</p>' : '<p class="small" style="margin-top:8px">Tippe auf einen Vorschlag, um ihn ins Video zu übernehmen.</p>'}
+  </section>`;
 }
 
 // Save rendered files to the iPhone (share sheet → "Video sichern" / "Bilder sichern").

@@ -24,6 +24,7 @@ Handwerk:
 - Typografie sparsam: Hook am Anfang, danach höchstens wenige kurze Einblendungen, die echten Mehrwert geben (Ort, Schritt, Fakt). Kein Text auf jedem Clip.
 - Was Lisa selbst zu einem Medium notiert hat („Lisa sagt dazu“), ist echt und darf – in ihrer Stimme – in Caption und Einblendungen vorkommen.
 - Texte nur auf Basis des Materials, der Idee und von Lisas Notizen. KEINE erfundenen Erlebnisse, Gefühle, Zitate oder Fakten (Preise, Öffnungszeiten etc. nur wenn im Material sichtbar oder von Lisa genannt).
+- Hooks: Liefere genau 3 klar unterschiedliche Hook-Varianten (max. 8 Wörter, z. B. Zielgruppen-Ansprache wie „Wer Schokolade liebt, ist hier richtig“, Neugier, konkreter Nutzen). Die stärkste ist „hook“ und steht auch in „hookOptions“ an erster Stelle.
 - Caption: Hook-Zeile, dann 2–5 kurze Absätze mit echtem Mehrwert, natürlich und persönlich im Ton, ohne erfundene Erlebnisse; keine erzwungene Community-Frage; 3–6 spezifische Hashtags am Ende.
 - Musik: Instagram-Musik wird beim Posten in der App gewählt. Empfiehl Stimmung, Tempo (BPM), Genre und konkrete Suchbegriffe für die Instagram-Musiksuche; optional 2–3 Beispiel-Titel als Richtung.
 - Datenschutz: Verwende nur die angebotenen Medien (sie sind bereits geprüft). Keine erkennbaren Kinder.
@@ -41,6 +42,7 @@ const TEXT = S.obj({
 const REEL_SCHEMA = S.obj({
   title: S.str('Arbeitstitel'),
   hook: S.str('Hook-Text (identisch mit Einblendung im ersten Segment)'),
+  hookOptions: S.arr(S.str(), 'genau 3 unterschiedliche Hook-Varianten, die erste = hook'),
   kicker: S.str('sehr kurze Dachzeile, z. B. "DIY · 3D-Druck" oder Ort'),
   concept: S.str('kurze Beschreibung der Dramaturgie'),
   segments: S.arr(S.obj({
@@ -63,6 +65,7 @@ const REEL_SCHEMA = S.obj({
 const CAROUSEL_SCHEMA = S.obj({
   title: S.str(),
   hook: S.str('Hook (Headline auf Slide 1)'),
+  hookOptions: S.arr(S.str(), 'genau 3 unterschiedliche Hook-Varianten, die erste = hook'),
   concept: S.str(),
   slides: S.arr(S.obj({
     layout: S.enum(['cover', 'photo', 'photo-caption', 'split', 'grid', 'text']),
@@ -131,6 +134,69 @@ Verwende nur die Medien M1–M${media.length}. ${format === 'reel' ? 'Bei Videos
     effort: 'high',
   });
   return { plan, refs };
+}
+
+const hookList = (...lists) => [...new Map(lists.flat().filter((x) => typeof x === 'string' && x.trim()).map((x) => [x.trim().toLowerCase(), x.trim()])).values()];
+
+// Swap the hook text inside a production plan (reel overlays / carousel headlines).
+export function swapHook(plan, format, oldHook, newHook) {
+  const p = structuredClone(plan);
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  let hit = false;
+  if (format === 'reel') {
+    for (const s of p.segments || []) if (s.text && norm(s.text.content) === norm(oldHook)) { s.text.content = newHook; hit = true; }
+    if (!hit && p.segments?.length) { p.segments[0].text = { ...(p.segments[0].text || {}), content: newHook, style: 'hook', position: p.segments[0].text?.position || 'center' }; }
+  } else {
+    for (const s of p.slides || []) if (norm(s.headline) === norm(oldHook)) { s.headline = newHook; hit = true; }
+    if (!hit && p.slides?.length) p.slides[0].headline = newHook;
+  }
+  const lines = String(p.caption || '').split('\n');
+  if (norm(lines[0]).includes(norm(oldHook)) || norm(oldHook).includes(norm(lines[0]))) lines[0] = newHook;
+  else lines.unshift(newHook, '');
+  p.caption = lines.join('\n');
+  p.hook = newHook;
+  return p;
+}
+
+/** Re-render a post with the hook Lisa picked – no AI involved. */
+export async function applyHook(postId) {
+  const post = db.get('posts', postId);
+  const newHook = post?.hookPending?.trim();
+  if (!newHook) return null;
+  if (newHook === post.hook) { db.patch('posts', postId, { hookPending: null, step: null }); return post; }
+  const refs = new Map();
+  for (const [ref, id] of Object.entries(post.plan.refMap || {})) { const m = db.get('media', id); if (m && !m.restricted) refs.set(ref, m); }
+  if (!refs.size) throw new Error('Medienzuordnung fehlt – bitte über „Überarbeiten“ neu erstellen lassen');
+  const plan = swapHook(post.plan, post.format, post.hook, newHook);
+  const dir = await tmpDir('lcs-hook-');
+  try {
+    const out = await renderPlan(post.format, plan, refs, dir);
+    const version = (post.version || 0) + 1;
+    const prefix = `posts/${post.id}/v${version}`;
+    const assets = {};
+    if (post.format === 'reel') {
+      assets.videoKey = await storage.put(`${prefix}/reel.mp4`, out.video, 'video/mp4');
+      assets.coverKey = await storage.put(`${prefix}/cover.jpg`, out.cover, 'image/jpeg');
+      assets.duration = out.duration;
+    } else {
+      assets.slideKeys = [];
+      for (const [i, f] of out.slides.entries()) assets.slideKeys.push(await storage.put(`${prefix}/slide${String(i + 1).padStart(2, '0')}.jpg`, f, 'image/jpeg'));
+      assets.coverKey = assets.slideKeys[0];
+    }
+    const updated = db.patch('posts', post.id, {
+      status: 'ready', step: null, version, hook: newHook, hookPending: null, hookOptions: hookList(post.hookOptions || [], newHook),
+      caption: plan.caption, plan, assets, producedAt: now(), error: null,
+      history: [...(post.history || []), { version: post.version, assets: post.assets, caption: post.caption, at: post.producedAt }],
+    });
+    logActivity('ready', `Neuer Hook eingebaut: ${post.title} – „${newHook}“`, { postId: post.id });
+    await notify({ title: 'Hook eingebaut', body: `${post.title}: „${newHook}“`, url: `./#/post/${post.id}` });
+    return updated;
+  } catch (e) {
+    db.patch('posts', post.id, { hookPending: null, step: null, error: `Hook konnte nicht eingebaut werden: ${e.message.slice(0, 200)}` });
+    throw e;
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
 }
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(v) ? v : a));
@@ -213,6 +279,7 @@ export async function produce(ideaId, { postId } = {}) {
     if (!enough) throw new Error('Zu wenig freigegebenes Material für dieses Format');
     db.patch('posts', post.id, { step: 'Regie & Schnittplan' });
     const { plan, refs } = await directorCall(idea, media, post);
+    plan.refMap = Object.fromEntries([...refs].map(([r, m]) => [r, m.id]));
 
     db.patch('posts', post.id, { step: idea.format === 'reel' ? 'Rendering Reel' : 'Rendering Slides' });
     await db.flush();
@@ -232,7 +299,7 @@ export async function produce(ideaId, { postId } = {}) {
     }
     const hashtags = (plan.caption.match(/#[\p{L}\p{N}_]+/gu) || []);
     const updated = db.patch('posts', post.id, {
-      status: 'ready', step: null, version, title: plan.title, hook: plan.hook, concept: plan.concept,
+      status: 'ready', step: null, version, title: plan.title, hook: plan.hook, hookOptions: hookList(plan.hook, plan.hookOptions), hookPending: null, concept: plan.concept,
       caption: plan.caption, hashtags, music: plan.music, publish: plan.publish, editorNotes: plan.editorNotes,
       plan, assets, mediaIds: out.mediaIds, revisionRequest: null, producedAt: now(), error: null, pendingTask: null,
       history: [...(post.history || []), ...(post.assets ? [{ version: post.version, assets: post.assets, caption: post.caption, at: post.producedAt }] : [])],

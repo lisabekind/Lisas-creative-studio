@@ -94,6 +94,16 @@ const handlers = {
     db.patch('posts', p.id, { status: 'discarded', discardReason: e.reason || '', feedback: [...(p.feedback || []), { action: 'discard', comment: e.reason || '', at: e.at }] });
     logActivity('discard', `Verworfen: ${p.title}`, { postId: p.id });
   },
+  'post.hook'(e) {
+    const p = db.get('posts', e.id);
+    const hook = String(e.hook || '').trim().slice(0, 140);
+    if (!p || !hook || !['ready', 'approved'].includes(p.status)) return;
+    const opts = [...(p.hookOptions || [p.hook]).filter(Boolean)];
+    if (!opts.some((o) => o.trim().toLowerCase() === hook.toLowerCase())) opts.push(hook);
+    const pending = hook === p.hook ? null : hook;
+    if (pending) recordFeedback({ postId: p.id, action: 'hook', comment: `${e.custom ? 'Eigenen Hook geschrieben' : 'Anderen Hook-Vorschlag gewählt'}: „${hook}“ statt „${p.hook}“. Vorschläge waren: ${opts.map((o) => `„${o}“`).join(', ')}` });
+    db.patch('posts', p.id, { hookOptions: opts, hookPending: pending, step: pending ? 'Hook wird eingebaut' : null, ...(pending && p.status === 'approved' ? { status: 'ready' } : {}), feedback: [...(p.feedback || []), { action: 'hook', comment: hook, custom: !!e.custom, at: e.at }] });
+  },
   'post.posted'(e) {
     const p = db.get('posts', e.id);
     if (!p || p.status !== 'approved') return 'erst freigeben';

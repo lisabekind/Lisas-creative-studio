@@ -42,6 +42,7 @@ const localApply = {
   'post.approve': (e) => { const p = get('posts', e.id); if (p) patch('posts', e.id, { status: 'approved', approvedAt: e.at, caption: e.caption || p.caption }); },
   'post.revise': (e) => patch('posts', e.id, { status: 'revising', revisionRequest: e.comment, step: 'Wartet auf den nächsten Studio-Lauf' }),
   'post.discard': (e) => patch('posts', e.id, { status: 'discarded' }),
+  'post.hook': (e) => { const p = get('posts', e.id); if (!p) return; const opts = [...(p.hookOptions || [p.hook]).filter(Boolean)]; if (!opts.some((o) => o.toLowerCase() === e.hook.toLowerCase())) opts.push(e.hook); const pend = e.hook === p.hook ? null : e.hook; patch('posts', e.id, { hookOptions: opts, hookPending: pend, step: pend ? 'Hook wird eingebaut' : null, ...(pend && p.status === 'approved' ? { status: 'ready' } : {}) }); },
   'post.posted': (e) => patch('posts', e.id, { status: 'published', publishedManually: true, publishedAt: e.at, permalink: e.permalink || null }),
   'idea.plan': (e) => { const i = get('ideas', e.id); if (i) patch('ideas', e.id, { status: 'planned', plannedDate: e.date || i.recommendedDate, plannedTime: e.time || i.recommendedTime || '18:30' }); },
   'idea.discard': (e) => patch('ideas', e.id, { status: 'discarded' }),
@@ -172,6 +173,16 @@ const routes = [
     if (action === 'discard') payload.reason = b.reason || '';
     if (action === 'posted') payload.permalink = b.permalink || null;
     await send(`post.${action}`, payload);
+    return postCard(get('posts', id));
+  }],
+  ['PUT', /^\/api\/posts\/([^/]+)\/hook$/, async (q, b, [, id]) => {
+    const p = get('posts', id);
+    if (!p) throw err('Nicht gefunden', 404);
+    if (!['ready', 'approved'].includes(p.status)) throw err('Der Hook lässt sich nur bei fertigen Beiträgen ändern', 409);
+    const hook = String(b.hook || '').replace(/\s+/g, ' ').trim();
+    if (!hook) throw err('Bitte einen Hook eingeben');
+    if (hook.length > 140) throw err('Bitte kürzer – ein Hook sollte in 1–2 Sekunden lesbar sein');
+    await send('post.hook', { id, hook, custom: !!b.custom });
     return postCard(get('posts', id));
   }],
   ['GET', /^\/api\/calendar$/, (q) => {

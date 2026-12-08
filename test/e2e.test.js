@@ -79,6 +79,19 @@ test('full pipeline: inbox → analyse → stories → radar → production → 
   assert.ok(reel, 'reel produced');
   assert.ok((await fs.stat(path.join(dataDir, reel.assets.videoKey))).size > 10000, 'reel rendered');
 
+  // hook options: pick a custom hook → re-rendered without AI
+  assert.equal(reel.hookOptions.length, 3);
+  await appEvent('post.hook', { id: reel.id, hook: 'Wer Schokolade liebt, ist hier richtig', custom: true });
+  const rh = await run({ only: ['hooks'] });
+  assert.ok(Array.isArray(rh.steps.hooks), JSON.stringify(rh.steps));
+  const hooked = db.get('posts', reel.id);
+  assert.equal(hooked.hook, 'Wer Schokolade liebt, ist hier richtig');
+  assert.equal(hooked.hookPending, null);
+  assert.equal(hooked.hookOptions.length, 4);
+  assert.ok(hooked.caption.startsWith('Wer Schokolade liebt'));
+  assert.equal(hooked.plan.segments[0].text.content, 'Wer Schokolade liebt, ist hier richtig');
+  assert.ok(hooked.version === reel.version + 1);
+
   // releasing a child photo is refused
   await appEvent('media.update', { id: restricted[0].id, released: true });
   await applyEvents();
@@ -88,7 +101,7 @@ test('full pipeline: inbox → analyse → stories → radar → production → 
   await appEvent('post.revise', { id: reel.id, comment: 'Hook ruhiger' });
   const r2 = await run({ only: ['produce'] });
   assert.ok(Array.isArray(r2.steps.produce), JSON.stringify(r2.steps));
-  assert.equal(db.get('posts', reel.id).version, 2);
+  assert.equal(db.get('posts', reel.id).version, 3);
   assert.equal(db.get('posts', reel.id).status, 'ready');
   await appEvent('post.approve', { id: reel.id });
   await appEvent('post.posted', { id: reel.id });
