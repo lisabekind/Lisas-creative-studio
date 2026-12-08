@@ -25,6 +25,7 @@ Handwerk:
 - Was Lisa selbst zu einem Medium notiert hat („Lisa sagt dazu“), ist echt und darf – in ihrer Stimme – in Caption und Einblendungen vorkommen.
 - Texte nur auf Basis des Materials, der Idee und von Lisas Notizen. KEINE erfundenen Erlebnisse, Gefühle, Zitate oder Fakten (Preise, Öffnungszeiten etc. nur wenn im Material sichtbar oder von Lisa genannt).
 - Bildausschnitt: Geh nah ran. Das Motiv (Tresen, Detail, Person) soll das Hochformat füllen – setze focusX/focusY genau aufs Motiv und nutze zoom (1.2–1.8 für Details und Fotos, 1.0–1.3 für Videos), statt viel leeren Rand zu zeigen. Totale nur bewusst als Einordnung.
+- Keine Aufnahme doppelt: Jedes Medium (jedes M) kommt in einem Reel höchstens EINMAL vor – auch nicht mit einem anderen Ausschnitt oder Zeitpunkt desselben Videos. Bei Carousels steht jedes Foto nur auf einer Slide. Lieber ein kürzeres Reel als Wiederholungen.
 - Hooks: Liefere genau 3 klar unterschiedliche Hook-Varianten (max. 8 Wörter, z. B. Zielgruppen-Ansprache wie „Wer Schokolade liebt, ist hier richtig“, Neugier, konkreter Nutzen). Die stärkste ist „hook“ und steht auch in „hookOptions“ an erster Stelle.
 - Caption: Hook-Zeile, dann 2–5 kurze Absätze mit echtem Mehrwert, natürlich und persönlich im Ton, ohne erfundene Erlebnisse; keine erzwungene Community-Frage; 3–6 spezifische Hashtags am Ende.
 - Musik: Instagram-Musik wird beim Posten in der App gewählt. Empfiehl Stimmung, Tempo (BPM), Genre und konkrete Suchbegriffe für die Instagram-Musiksuche; optional 2–3 Beispiel-Titel als Richtung.
@@ -97,7 +98,7 @@ function candidateMedia(idea, previous) {
     .filter((m) => m.status === 'analyzed')
     .sort((a, b) => {
       const score = (m) => (m.analysis?.contentPotential || 0) * 2 + (m.analysis?.quality || 0)
-        + (m.usedInPosts?.length ? -3 : 0) + (preferred.has(m.id) ? 5 : 0) + (m.kind === 'video' ? 1 : 0);
+        + (m.usedInPosts?.length ? -3 : 0) + (preferred.has(m.id) ? 5 : 0) + (m.storyLocked ? 6 : 0) + (m.lisaNote ? 2 : 0) + (m.kind === 'video' ? 1 : 0);
       return score(b) - score(a);
     })
     .slice(0, 24);
@@ -116,6 +117,7 @@ async function directorCall(idea, media, post) {
     ? `\n\n# ÜBERARBEITUNG (Version ${post.version + 1})\nLisas Feedback zur vorherigen Version: „${post.revisionRequest}“\nVorherige Version: ${JSON.stringify({ hook: post.hook, caption: post.caption, plan: post.plan }).slice(0, 6000)}\nSetze das Feedback präzise um; behalte, was nicht kritisiert wurde.`
     : '';
   const format = idea.format;
+  const storyNotes = (idea.storyIds || []).map((sid) => db.get('stories', sid)).filter((st) => st?.lisaNote).map((st) => `„${st.title || 'Story'}“: ${st.lisaNote.replace(/\s+/g, ' ').slice(0, 800)}`);
   content.push({
     type: 'text',
     text: `# Auftrag
@@ -124,9 +126,9 @@ Idee: ${idea.title} – ${idea.idea}
 Hook-Vorschlag aus dem Radar: ${idea.hook}
 Zielgruppe: ${idea.audience}
 Mehrwert: ${idea.value}
-Geplanter Termin: ${idea.plannedDate || idea.recommendedDate} ${idea.plannedTime || idea.recommendedTime || ''}${revision}
+Geplanter Termin: ${idea.plannedDate || idea.recommendedDate} ${idea.plannedTime || idea.recommendedTime || ''}${storyNotes.length ? `\nLisas Notizen zur Story (echt, in ihrer Stimme nutzbar): ${storyNotes.join(' | ')}` : ''}${revision}
 
-Verwende nur die Medien M1–M${media.length}. ${format === 'reel' ? 'Bei Videos: start + duration müssen innerhalb der Videolänge liegen.' : ''}`,
+Verwende nur die Medien M1–M${media.length}, jedes höchstens einmal. ${format === 'reel' ? 'Bei Videos: start + duration müssen innerhalb der Videolänge liegen.' : ''}`,
   });
   const plan = await aiJson({
     purpose: format === 'reel' ? 'produktion-reel' : 'produktion-carousel',
@@ -255,23 +257,44 @@ async function localFile(m, dir, cache) {
   return f;
 }
 
+/** After removing repeated recordings, keep the reel at least `min` seconds long. */
+export function stretchToMinimum(segments, min) {
+  const total = () => segments.reduce((a, s) => a + s.duration, 0);
+  for (let round = 0; round < 6 && total() < min; round++) {
+    const need = min - total();
+    const room = segments.map((s) => (s.kind === 'video' ? Math.max(0, (s.maxDuration ?? s.duration) - s.duration) : Math.max(0, 4 - s.duration)));
+    const sum = room.reduce((a, b) => a + b, 0);
+    if (sum < 0.05) break;
+    segments.forEach((s, i) => { s.duration = +(s.duration + room[i] * Math.min(1, need / sum)).toFixed(2); });
+  }
+}
+
 async function renderPlan(format, plan, refs, dir) {
   const cache = new Map();
   if (format === 'reel') {
     const segments = [];
+    const used = new Set();
     for (const s of plan.segments) {
       const m = refs.get(s.mediaRef);
       if (!m) continue;
+      // Lisa: never show the same recording twice in one reel
+      if (used.has(m.id)) {
+        const prev = segments[segments.length - 1];
+        if (prev && !prev.text && s.text?.content && s.text.style !== 'none') prev.text = s.text;
+        continue;
+      }
+      used.add(m.id);
       const duration = clamp(s.duration, 0.6, 4.5);
       const start = m.kind === 'video' ? clamp(s.start, 0, Math.max(0, m.duration - duration - 0.05)) : 0;
       segments.push({
         kind: m.kind, file: await localFile(m, dir, cache), mediaId: m.id,
-        start, duration: m.kind === 'video' ? Math.min(duration, m.duration - start) : duration,
+        start, duration: m.kind === 'video' ? Math.min(duration, m.duration - start) : duration, maxDuration: m.kind === 'video' ? Math.max(0, m.duration - start - 0.05) : 4,
         motion: s.motion, focusX: s.focusX, focusY: s.focusY, zoom: s.zoom, transition: s.transition,
         text: s.text?.content && s.text.style !== 'none' ? s.text : null,
       });
     }
     if (!segments.length) throw new Error('Regieplan ohne gültige Segmente');
+    stretchToMinimum(segments, 7);
     const cm = refs.get(plan.cover.mediaRef) || refs.get(plan.segments[0].mediaRef);
     const out = await renderReel({
       kicker: plan.kicker, segments,
@@ -280,8 +303,10 @@ async function renderPlan(format, plan, refs, dir) {
     return { ...out, mediaIds: [...new Set(segments.map((s) => s.mediaId))] };
   }
   const slides = [];
+  const usedPhotos = new Set();
   for (const s of plan.slides) {
-    const ms = (s.mediaRefs || []).map((r) => refs.get(r)).filter(Boolean);
+    const ms = (s.mediaRefs || []).map((r) => refs.get(r)).filter((m) => m && !usedPhotos.has(m.id));
+    ms.forEach((m) => usedPhotos.add(m.id));
     if (s.layout !== 'text' && !ms.length) continue;
     const files = [];
     for (const m of ms) {

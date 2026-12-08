@@ -66,6 +66,7 @@ const localApply = {
     patch('media', e.id, ch);
   },
   'media.note': (e) => patch('media', e.id, { lisaNote: e.text || null }),
+  'story.note': (e) => patch('stories', e.id, { lisaNote: String(e.text || '').trim() || null }),
   'story.rename': (e) => patch('stories', e.id, { ...(e.title ? { title: e.title } : {}), ...(e.place !== undefined ? { place: e.place } : {}) }),
   'settings.brand': (e) => { if (e.brand) put('settings', { ...setting('brand'), ...e.brand, id: 'brand' }); },
   'settings.production': (e) => put('settings', { ...setting('production'), maxReady: Number(e.maxReady) || 4, id: 'production' }),
@@ -252,7 +253,13 @@ const routes = [
       return { ...mediaCard(m), uploadedAt: m.uploadedAt || m.createdAt, story: s ? { id: s.id, title: s.title || 'Neue Story' } : null, usedIn, state: state[0], stateLabel: state[1] };
     });
     const count = (k) => items.filter((i) => i.state === k).length;
-    return { waiting, items, summary: { total: items.length, used: count('used'), free: count('free'), locked: count('locked'), work: count('work') + waiting.length }, run: studioRun() };
+    const stories = find('stories', (s) => s.mediaIds?.length).sort((a, b) => ((a.end || a.start || '') < (b.end || b.start || '') ? 1 : -1)).map((s) => {
+      const ideas = find('ideas', (i) => (i.storyIds || []).includes(s.id) && i.status !== 'discarded');
+      return { id: s.id, title: s.title || 'Neue Story', place: s.place || '', start: s.start, end: s.end, lisaNote: s.lisaNote || '',
+        posts: ideas.map((i) => { const p = i.postId && get('posts', i.postId); const fresh = p ? s.mediaIds.filter((id) => { const m = get('media', id); return m && m.storyLocked && m.status === 'analyzed' && !m.excluded && (!m.restricted || m.released) && !(p.mediaIds || []).includes(id); }).length : 0;
+          return { ideaId: i.id, postId: p?.id || null, title: p?.title || i.title, format: i.format, status: p?.status || i.status, fresh }; }) };
+    });
+    return { waiting, items, stories, summary: { total: items.length, used: count('used'), free: count('free'), locked: count('locked'), work: count('work') + waiting.length }, run: studioRun() };
   }],
   ['GET', /^\/api\/stories$/, () => find('stories', (s) => s.mediaIds?.length).sort((a, b) => ((a.end || '') < (b.end || '') ? 1 : -1)).map((s) => {
     const ms = s.mediaIds.map((id) => get('media', id)).filter(Boolean);
@@ -282,6 +289,7 @@ const routes = [
     const files = (await gh.listDir('inbox')).filter((f) => f.type !== 'dir' && !f.name.startsWith('.') && !f.name.endsWith('.context.json'));
     return { count: files.length, run: studioRun() };
   }],
+  ['PUT', /^\/api\/stories\/([^/]+)\/note$/, async (q, b, [, id]) => { if (!get('stories', id)) throw err('Nicht gefunden', 404); await send('story.note', { id, text: String(b.text || '').slice(0, 3000) }); }],
   ['PATCH', /^\/api\/stories\/([^/]+)$/, async (q, b, [, id]) => { await send('story.rename', { id, title: b.title, place: b.place }); return get('stories', id); }],
   ['GET', /^\/api\/insights$/, () => {
     const metrics = all('metrics').sort((a, b) => ((a.timestamp || '') < (b.timestamp || '') ? 1 : -1));

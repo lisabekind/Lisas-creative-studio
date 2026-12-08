@@ -17,6 +17,7 @@ const I = {
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="22" height="22"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>',
   stop: '<svg viewBox="0 0 24 24" width="20" height="20"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>',
+  uploads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><path d="M17 14v6M14 17h6"/></svg>',
   spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>',
 };
 
@@ -63,7 +64,7 @@ const mosaic = (thumbs) => (thumbs?.length ? `<div class="mosaic${thumbs.length 
 
 // ---------- shell ----------
 const TABS = [
-  ['#/', 'Heute', I.today], ['#/radar', 'Radar', I.radar], ['#/studio', 'Studio', I.studio], ['#/calendar', 'Kalender', I.cal], ['#/more', 'Mehr', I.more],
+  ['#/', 'Heute', I.today], ['#/radar', 'Radar', I.radar], ['#/studio', 'Studio', I.studio], ['#/uploads', 'Uploads', I.uploads], ['#/more', 'Mehr', I.more],
 ];
 let badge = { studio: false };
 function shell(content, { title, back } = {}) {
@@ -458,7 +459,7 @@ async function viewCalendar() {
 // ----- More -----
 function viewMore() {
   const items = [
-    ['#/uploads', 'Meine Uploads', 'Was angekommen ist – und was daraus verwendet wird'],
+    ['#/calendar', 'Kalender', 'Redaktionsplan der nächsten sechs Wochen'],
     ['#/stories', 'Stories', 'Zusammengehörige Aufnahmen – selbst zuordnen'],
     ['#/library', 'Content Library', 'Alle Medien, automatisch verschlagwortet und gruppiert'],
     ['#/insights', 'Insights', 'Performance, Learnings und Wachstum'],
@@ -475,23 +476,153 @@ const STATE_COLOR = { used: 'var(--raspberry)', free: 'var(--ink-3, #8a7a80)', l
 async function viewUploads(params) {
   loading();
   const d = await api('/api/uploads');
+  const mode = params.get('v') === 'datum' ? 'datum' : 'thema';
+  const head = `
+    <section class="page-head"><div class="kicker">Meine Uploads</div><h1 style="margin-top:8px">${d.summary.total} <em>hochgeladen</em>.</h1>
+      <p class="small" style="margin:6px 0 0">${d.summary.used} verwendet · ${d.summary.free} noch frei · ${d.summary.locked} gesperrt${d.summary.work ? ` · ${d.summary.work} in Arbeit` : ''}</p></section>
+    <div class="seg"><a href="#/uploads" class="${mode === 'thema' ? 'on' : ''}">Nach Thema</a><a href="#/uploads?v=datum" class="${mode === 'datum' ? 'on' : ''}">Nach Datum</a></div>
+    ${d.waiting.length ? `<section class="sec card"><b>✓ ${d.waiting.length} ${d.waiting.length === 1 ? 'Datei' : 'Dateien'} angekommen</b><div class="small">Werden beim nächsten Studio-Lauf gesichtet${d.run?.schedule ? ` (${h(d.run.schedule)})` : ''}: ${d.waiting.slice(0, 6).map(h).join(', ')}${d.waiting.length > 6 ? ' …' : ''}</div></section>` : ''}`;
+  if (mode === 'datum') return uploadsByDate(d, params, head);
+
+  const groups = new Map(d.stories.map((st) => [st.id, { ...st, items: [] }]));
+  const loose = [];
+  const work = [];
+  for (const i of d.items) {
+    if (i.state === 'work' || i.state === 'error') work.push(i);
+    else if (i.story && groups.has(i.story.id)) groups.get(i.story.id).items.push(i);
+    else loose.push(i);
+  }
+  const tile = (i) => `<button class="btile st-${i.state}" data-id="${i.id}" aria-label="${h(i.description || 'Aufnahme')}">${i.thumb ? `<img src="${h(i.thumb)}" alt="" loading="lazy" draggable="false">` : ''}${i.kind === 'video' ? `<span class="bvid">${i.duration ? `${Math.round(i.duration)} s` : '▶'}</span>` : ''}${i.state === 'used' ? '<span class="bmark used">✓</span>' : i.state === 'locked' ? '<span class="bmark">🔒</span>' : ''}${i.lisaNote ? '<span class="bnote">📝</span>' : ''}</button>`;
+  const postChip = (p) => `<a class="chip ${p.postId ? 'rasp' : ''}" style="text-decoration:none" href="${p.postId ? `#/post/${p.postId}` : `#/radar/${p.ideaId}`}">${FORMAT[p.format] || ''} · ${h(p.title)} · ${h(STATUS[p.status] || p.status)}</a>`;
+  const group = (g) => `<section class="bgroup" data-drop="${g.id}">
+      <div class="row between" style="gap:10px;align-items:flex-start"><div class="grow" style="min-width:0"><b class="btitle">${h(g.title)}</b>
+        <div class="small">${g.items.length} ${g.items.length === 1 ? 'Aufnahme' : 'Aufnahmen'}${g.start ? ` · ${h(fmtShort(g.start))}` : ''}${g.place ? ` · ${h(g.place)}` : ''}</div></div>
+        <button class="btn soft sm bnote-btn" data-sid="${g.id}">${g.lisaNote ? '📝 Notiz' : '＋ Notiz'}</button></div>
+      ${g.lisaNote ? `<p class="bquote">„${h(g.lisaNote)}“</p>` : ''}
+      ${g.posts.length ? `<div class="chips" style="margin-top:8px">${g.posts.map(postChip).join('')}</div>` : ''}
+      ${g.posts.filter((p) => p.postId && p.fresh && ['ready', 'approved'].includes(p.status)).map((p) => `<button class="btn primary sm block brecut" data-post="${p.postId}" data-title="${h(p.title)}" style="margin-top:10px">${p.fresh} neue ${p.fresh === 1 ? 'Aufnahme' : 'Aufnahmen'} einbauen – neu schneiden</button>`).join('')}
+      <div class="bgrid">${g.items.map(tile).join('')}</div>
+    </section>`;
+  const list = [...groups.values()].filter((g) => g.items.length);
+  shell(`${head}
+    <p class="small bhint">Ein Bild <b>gedrückt halten</b> und auf eine andere Story ziehen, um es dorthin zu schieben. <b>Antippen</b> für Details und deine Notiz.</p>
+    <div id="board">
+      ${work.length ? `<section class="bgroup nodrop"><b class="btitle">Wird gesichtet</b><div class="small">Wird beim nächsten Studio-Lauf einer Story zugeordnet – du kannst es auch jetzt schon verschieben.</div><div class="bgrid">${work.map(tile).join('')}</div></section>` : ''}
+      ${list.map(group).join('')}
+      ${loose.length ? `<section class="bgroup nodrop"><b class="btitle">Noch ohne Story</b><div class="bgrid">${loose.map(tile).join('')}</div></section>` : ''}
+      <section class="bgroup bnew" data-drop="new"><b class="btitle">＋ Neue Story</b><div class="small">Hierher ziehen, um eine neue Story anzulegen.</div></section>
+    </div>
+    ${!d.items.length ? '<div class="empty"><h3>Noch nichts hier</h3><p>Tippe oben rechts auf +, um Fotos und Videos hochzuladen.</p></div>' : ''}`);
+
+  const board = $('#board');
+  const titleOf = (sid) => groups.get(sid)?.title || 'Story';
+  const moveTo = async (mediaId, sid, title) => {
+    try {
+      await api(`/api/media/${mediaId}/story`, { method: 'PUT', body: { storyId: sid, title } });
+      const g = groups.get(sid);
+      const p = g?.posts.find((x) => x.postId && ['ready', 'approved'].includes(x.status));
+      if (p) {
+        sheet(`<h2>In „${h(g.title)}“ verschoben</h2><p class="small" style="margin-top:6px">Soll ${FORMAT[p.format] === 'Reel' ? 'das Reel' : 'der Beitrag'} „${h(p.title)}“ mit dieser Aufnahme neu geschnitten werden? Die jetzige Version bleibt im Verlauf.</p>
+          <button class="btn primary block" id="yes" style="margin-top:14px">Ja, neu schneiden</button><button class="btn ghost block" id="no" style="margin-top:8px">Nur zuordnen</button>`, (el, close) => {
+          $('#yes', el).onclick = async () => { await recut(p.postId); close(); viewUploads(params); };
+          $('#no', el).onclick = () => { close(); toast('Zugeordnet'); viewUploads(params); };
+        });
+      } else { toast(`In „${sid === 'new' ? title : titleOf(sid)}“ verschoben`); viewUploads(params); }
+    } catch (e) { toast(e.message); }
+  };
+  const recut = async (postId) => {
+    try {
+      await api(`/api/posts/${postId}/revise`, { method: 'POST', body: { comment: 'Neu zugeordnete Aufnahmen aus der Story einbauen. Jede Aufnahme nur einmal verwenden.' } });
+      toast('Wird beim nächsten Studio-Lauf neu geschnitten');
+    } catch (e) { toast(e.message); }
+  };
+  enableBoardDrag(board, (mediaId, sid) => {
+    if (sid === 'new') {
+      sheet(`<h2>Neue Story</h2><input id="nt" placeholder="z. B. Schoko-Hotel" style="margin-top:12px"><button class="btn primary block" id="ok" style="margin-top:12px">Anlegen & verschieben</button>`, (el, close) => {
+        $('#nt', el).focus();
+        $('#ok', el).onclick = () => { const t = $('#nt', el).value.trim(); if (!t) return toast('Bitte einen Namen eingeben'); close(); moveTo(mediaId, 'new', t); };
+      });
+    } else moveTo(mediaId, sid);
+  }, (mediaId) => mediaSheet(mediaId));
+  $$('.brecut').forEach((b) => { b.onclick = async () => { await recut(b.dataset.post); viewUploads(params); }; });
+  $$('.bnote-btn').forEach((b) => { b.onclick = () => storyNote(b.dataset.sid, groups.get(b.dataset.sid), () => viewUploads(params)); });
+}
+
+function storyNote(sid, g, done) {
+  sheet(`<h2>Notiz zu „${h(g.title)}“</h2><p class="small" style="margin-top:6px">Was war besonders, was soll in Reel und Caption vorkommen? Das Team nutzt es beim nächsten Studio-Lauf.</p>
+    <textarea id="sn" style="min-height:120px;margin-top:10px" placeholder="z. B. Unser Lieblingshotel – die Schoko-Tapete war das Highlight.">${h(g.lisaNote)}</textarea>
+    <div class="row" style="margin-top:6px"><button class="rec" id="snMic" type="button" aria-label="Diktieren">${I.mic}</button><span class="small grow" id="snInfo"></span><button class="btn primary sm" id="snOk">Speichern</button></div>`, (el, close) => {
+    attachDictation($('#snMic', el), $('#sn', el), $('#snInfo', el));
+    $('#snOk', el).onclick = async () => { try { await api(`/api/stories/${sid}/note`, { method: 'PUT', body: { text: $('#sn', el).value } }); close(); toast('Notiz gespeichert'); done?.(); } catch (e) { toast(e.message); } };
+  });
+}
+
+/** Long-press (touch) or press-and-move (mouse) a .btile and drop it on a [data-drop] group. */
+function enableBoardDrag(root, onDrop, onTap) {
+  let timer = null; let drag = null; let sx = 0; let sy = 0; let lastY = 0; let raf = 0; let suppressClick = false;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  const targetAt = (x, y) => { drag.ghost.style.visibility = 'hidden'; const el = document.elementFromPoint(x, y); drag.ghost.style.visibility = ''; return el?.closest('[data-drop]') || null; };
+  const scrollLoop = () => { if (!drag) return; if (lastY < 90) window.scrollBy(0, -10); else if (lastY > window.innerHeight - 120) window.scrollBy(0, 10); raf = requestAnimationFrame(scrollLoop); };
+  const begin = (tile, x, y) => {
+    navigator.vibrate?.(12);
+    const r = tile.getBoundingClientRect();
+    const g = tile.cloneNode(true); g.className = 'btile drag-ghost';
+    Object.assign(g.style, { width: `${r.width}px`, height: `${r.height}px`, left: `${x - r.width / 2}px`, top: `${y - r.height / 2}px` });
+    document.body.appendChild(g);
+    tile.classList.add('dragging'); root.classList.add('is-dragging');
+    drag = { tile, ghost: g, over: null, w: r.width, h: r.height, from: tile.closest('[data-drop]')?.dataset.drop };
+    lastY = y; raf = requestAnimationFrame(scrollLoop);
+  };
+  const move = (x, y) => {
+    lastY = y;
+    drag.ghost.style.left = `${x - drag.w / 2}px`; drag.ghost.style.top = `${y - drag.h / 2}px`;
+    const t = targetAt(x, y);
+    if (t !== drag.over) { drag.over?.classList.remove('drop-over'); if (t && t.dataset.drop !== drag.from) t.classList.add('drop-over'); drag.over = t; }
+  };
+  const end = (drop) => {
+    cancelAnimationFrame(raf);
+    const { tile, ghost, over, from } = drag; drag = null;
+    ghost.remove(); tile.classList.remove('dragging'); root.classList.remove('is-dragging'); over?.classList.remove('drop-over');
+    suppressClick = true; setTimeout(() => { suppressClick = false; }, 400);
+    if (drop && over && over.dataset.drop !== from) onDrop(tile.dataset.id, over.dataset.drop);
+  };
+  root.addEventListener('touchstart', (e) => {
+    const tile = e.target.closest('.btile'); if (!tile || e.touches.length > 1) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+    cancel(); timer = setTimeout(() => { timer = null; begin(tile, sx, sy); }, 380);
+  }, { passive: true });
+  root.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    if (drag) { e.preventDefault(); move(t.clientX, t.clientY); } else if (timer && Math.hypot(t.clientX - sx, t.clientY - sy) > 8) cancel();
+  }, { passive: false });
+  root.addEventListener('touchend', (e) => { cancel(); if (drag) { e.preventDefault(); end(true); } });
+  root.addEventListener('touchcancel', () => { cancel(); if (drag) end(false); });
+  root.addEventListener('contextmenu', (e) => { if (e.target.closest('.btile')) e.preventDefault(); });
+  // mouse (desktop): press and move
+  root.addEventListener('mousedown', (e) => {
+    const tile = e.target.closest('.btile'); if (!tile || e.button !== 0) return;
+    e.preventDefault(); sx = e.clientX; sy = e.clientY;
+    const mm = (ev) => { if (!drag && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 6) begin(tile, ev.clientX, ev.clientY); if (drag) move(ev.clientX, ev.clientY); };
+    const mu = () => { document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); if (drag) end(true); };
+    document.addEventListener('mousemove', mm); document.addEventListener('mouseup', mu);
+  });
+  root.addEventListener('click', (e) => { const tile = e.target.closest('.btile'); if (!tile) return; if (suppressClick || drag) return; onTap(tile.dataset.id); });
+}
+
+function uploadsByDate(d, params, head) {
   const filter = params.get('f') || 'all';
   const F = { all: 'Alle', used: `Verwendet (${d.summary.used})`, free: `Ungenutzt (${d.summary.free})`, locked: `Gesperrt (${d.summary.locked})`, work: `In Arbeit (${d.summary.work})` };
   const list = d.items.filter((i) => filter === 'all' || i.state === filter);
   const byDay = {};
   for (const i of list) (byDay[(i.uploadedAt || '').slice(0, 10)] ||= []).push(i);
-  shell(`
-    <section class="page-head"><div class="kicker">Meine Uploads</div><h1 style="margin-top:8px">${d.summary.total} <em>hochgeladen</em>.</h1>
-      <p class="small" style="margin:6px 0 0">${d.summary.used} verwendet · ${d.summary.free} noch frei · ${d.summary.locked} gesperrt${d.summary.work ? ` · ${d.summary.work} in Arbeit` : ''}</p></section>
-    <div class="chips" style="margin:14px 0">${Object.entries(F).map(([k, v]) => `<a class="chip ${k === filter ? 'rasp' : ''}" href="#/uploads?f=${k}" style="text-decoration:none">${v}</a>`).join('')}</div>
-    ${d.waiting.length && (filter === 'all' || filter === 'work') ? `<section class="sec card"><b>✓ ${d.waiting.length} ${d.waiting.length === 1 ? 'Datei' : 'Dateien'} angekommen</b><div class="small">Werden beim nächsten Studio-Lauf gesichtet${d.run?.schedule ? ` (${h(d.run.schedule)})` : ''}: ${d.waiting.slice(0, 6).map(h).join(', ')}${d.waiting.length > 6 ? ' …' : ''}</div></section>` : ''}
+  shell(`${head}
+    <div class="chips" style="margin:0 0 14px">${Object.entries(F).map(([k, v]) => `<a class="chip ${k === filter ? 'rasp' : ''}" href="#/uploads?v=datum&f=${k}" style="text-decoration:none">${v}</a>`).join('')}</div>
     ${Object.entries(byDay).map(([day, items]) => `<section class="sec"><div class="sec-head"><span class="kicker">${day ? h(fmtDate(day, { weekday: 'long', day: 'numeric', month: 'long' })) : 'Früher'}</span><span class="small">${items.length}</span></div>
       <div class="stack" style="gap:8px">${items.map((i) => `<button class="card row up-item" data-id="${i.id}" style="width:100%;text-align:left;gap:12px;padding:10px;cursor:pointer;border:0">
         <div style="width:64px;height:64px;border-radius:10px;overflow:hidden;flex:none;background:var(--linen-2);position:relative">${i.thumb ? `<img src="${h(i.thumb)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ''}${i.kind === 'video' ? '<span class="badge" style="font-size:10px">Video</span>' : ''}</div>
         <div class="grow" style="min-width:0"><div style="font-weight:600;color:${STATE_COLOR[i.state]}">${h(i.stateLabel)}</div>
           <div class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i.usedIn.length ? i.usedIn.map((p) => `„${h(p.title)}“`).join(', ') : i.story ? `Story: ${h(i.story.title)}` : h(i.description || '')}</div>
-          ${i.usedIn.length && i.story ? `<div class="small" style="opacity:.75">Story: ${h(i.story.title)}</div>` : ''}${i.lisaNote ? '<div class="small">📝 mit deiner Notiz</div>' : ''}</div>${I.chev}</button>`).join('')}</div></section>`).join('') || '<div class="empty"><h3>Noch nichts hier</h3><p>Tippe oben rechts auf +, um Fotos und Videos hochzuladen.</p></div>'}
-  `, { back: '#/more' });
+          ${i.usedIn.length && i.story ? `<div class="small" style="opacity:.75">Story: ${h(i.story.title)}</div>` : ''}${i.lisaNote ? '<div class="small">📝 mit deiner Notiz</div>' : ''}</div>${I.chev}</button>`).join('')}</div></section>`).join('') || '<div class="empty"><h3>Nichts in diesem Filter</h3></div>'}`);
   $$('.up-item').forEach((b) => { b.onclick = () => mediaSheet(b.dataset.id); });
 }
 

@@ -185,6 +185,10 @@ const handlers = {
   'media.story'(e) {
     moveMedia(e.id, e.storyId, e.title);
   },
+  'story.note'(e) {
+    const s = db.get('stories', e.id);
+    if (s) db.patch('stories', s.id, { lisaNote: String(e.text || '').trim().slice(0, 3000) || null });
+  },
   'story.rename'(e) {
     const s = db.get('stories', e.id);
     if (s) db.patch('stories', s.id, { ...(e.title ? { title: String(e.title).slice(0, 120) } : {}), ...(e.place !== undefined ? { place: String(e.place).slice(0, 120) } : {}), renamedBy: 'lisa' });
