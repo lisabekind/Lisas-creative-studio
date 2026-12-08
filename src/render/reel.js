@@ -5,7 +5,8 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { ffmpeg, probe } from '../media/ffmpeg.js';
-import { reelOverlaySvg, coverSvg, renderSvg } from './typography.js';
+import { renderSvg } from './typography.js';
+import { reelTextSvg, coverTextSvg, DARKEN } from './reeltext.js';
 
 const W = 1080, H = 1920, FPS = 30;
 const X264 = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', '-r', String(FPS)];
@@ -62,7 +63,7 @@ async function renderSegment(seg, i, dir) {
     const speed = seg.speed && seg.speed !== 1 ? `,setpts=PTS/${seg.speed}` : '';
     base = `[0:v]scale=${Math.round(W * zoom)}:${Math.round(H * zoom)}:force_original_aspect_ratio=increase,crop=${W}:${H}:${cx(W)}:${cy(H)},setsar=1${speed},fps=${FPS},trim=duration=${D},setpts=PTS-STARTPTS,format=yuv420p[base]`;
   }
-  let filter = base;
+  let filter = base.replace(/\[base\]$/, `,eq=contrast=1.03:saturation=1.04,colorbalance=rm=0.02:bm=-0.02,drawbox=x=0:y=0:w=iw:h=ih:color=0x2B1B22@${DARKEN}:t=fill[base]`);
   let last = '[base]';
   if (seg.overlayPng) {
     inputs.push('-loop', '1', '-t', String(D), '-i', seg.overlayPng);
@@ -72,8 +73,8 @@ async function renderSegment(seg, i, dir) {
       + `${last}[ov]overlay=x=0:y='36*pow(max(0,1-(t-${tin})/${din}),2)':shortest=1:format=auto,format=yuv420p[v]`;
     last = '[v]';
   }
-  // Subtle, consistent grade across all clips (warmth + gentle contrast)
-  filter += `;${last}eq=contrast=1.03:saturation=1.04,colorbalance=rm=0.02:bm=-0.02[out]`;
+  // Subtle, consistent grade across all clips + uniform darkening (Workbook: 20–30 %, text sits freely on the video)
+  filter += `;${last}null[out]`;
   await ffmpeg([...inputs, '-filter_complex', filter, '-map', '[out]', '-frames:v', String(frames), ...X264, '-an', out]);
   return out;
 }
@@ -110,7 +111,8 @@ async function joinSegments(files, segments, out) {
 export async function renderReel(plan, dir) {
   const files = [];
   for (const [i, seg] of plan.segments.entries()) {
-    const svg = seg.text ? reelOverlaySvg({ ...seg.text, kicker: i === 0 ? plan.kicker : null }) : null;
+    const accent = i % 2 === 0 ? 'raspberry' : 'apricot'; // highlight colours alternate
+    const svg = seg.text ? await reelTextSvg({ ...seg.text, label: seg.text.label || (i === 0 && seg.text.style === 'hook' ? plan.kicker || '' : '') }, { accent }) : null;
     if (svg) {
       seg.overlayPng = path.join(dir, `ov${i}.png`);
       await fsp.writeFile(seg.overlayPng, await renderSvg(svg));
@@ -133,7 +135,9 @@ export async function renderReel(plan, dir) {
   const fx = clamp(c.focusX ?? 0.5, 0, 1), fy = clamp(c.focusY ?? 0.45, 0, 1);
   const bg = await sharp(await focusCrop(coverBase, W, H, fx, fy, c.zoom)).modulate({ saturation: 1.04 }).toBuffer();
   const cover = path.join(dir, 'cover.jpg');
-  await sharp(bg).composite([{ input: await renderSvg(coverSvg({ title: c.title, subtitle: c.subtitle, kicker: plan.kicker })) }])
+  const shade = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#2B1B22" opacity="${DARKEN}"/></svg>`);
+  const coverText = await coverTextSvg({ number: c.number || '', label: c.label || plan.kicker || '', title: c.title, highlight: c.highlight || '' });
+  await sharp(bg).composite([{ input: shade }, ...(coverText ? [{ input: await renderSvg(coverText) }] : [])])
     .jpeg({ quality: 90, mozjpeg: true }).toFile(cover);
   return { video, cover, duration: info.duration };
 }

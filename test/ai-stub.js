@@ -32,11 +32,11 @@ export function stub({ purpose, content, schema }) {
     return {
       title: 'Lichterrundgang', hook: 'Der kleinste Markt mit dem größten Licht', hookOptions: ['Der kleinste Markt mit dem größten Licht', 'Wer Lichter liebt, ist hier richtig', 'Westerstede leuchtet anders'], kicker: 'Westerstede', concept: 'Einstieg → Details → Total',
       segments: [
-        { mediaRef: 'M1', start: 0, duration: 1.5, motion: 'push-in', focusX: 0.5, focusY: 0.4, zoom: 1.3, text: { content: 'Der kleinste Markt mit dem größten Licht', style: 'hook', position: 'top' }, transition: 'cut', purpose: 'Hook' },
-        { mediaRef: 'M2', start: 0.5, duration: 1.2, motion: 'static', focusX: 0.5, focusY: 0.5, zoom: 1.2, text: { content: 'Westerstede', style: 'label', position: 'bottom' }, transition: 'cut', purpose: 'Ort' },
-        { mediaRef: 'M3', start: 0, duration: 1.6, motion: 'pan-left', focusX: 0.5, focusY: 0.5, zoom: 1.2, text: { content: '', style: 'none', position: 'center' }, transition: 'fade', purpose: 'Ausklang' },
+        { mediaRef: 'M1', start: 0, duration: 1.5, motion: 'push-in', focusX: 0.5, focusY: 0.4, zoom: 1.3, text: { style: 'hook', label: 'Westerstede', number: '', feeling: '', connector: '', title: 'Der kleinste Markt mit dem größten Licht', highlight: 'Licht', body: '' }, transition: 'cut', purpose: 'Hook' },
+        { mediaRef: 'M2', start: 0.5, duration: 1.2, motion: 'static', focusX: 0.5, focusY: 0.5, zoom: 1.2, text: { style: 'label', label: 'Westerstede', number: '', feeling: '', connector: '', title: '', highlight: '', body: '' }, transition: 'cut', purpose: 'Ort' },
+        { mediaRef: 'M3', start: 0, duration: 1.6, motion: 'pan-left', focusX: 0.5, focusY: 0.5, zoom: 1.2, text: { style: 'none', label: '', number: '', feeling: '', connector: '', title: '', highlight: '', body: '' }, transition: 'fade', purpose: 'Ausklang' },
       ],
-      cover: { mediaRef: 'M1', frameTime: 0, title: 'Lichterrundgang', subtitle: '', focusX: 0.5, focusY: 0.5, zoom: 1.2 },
+      cover: { mediaRef: 'M1', frameTime: 0, number: '', label: 'Westerstede', title: 'Lichterrundgang', highlight: 'Lichterrundgang', focusX: 0.5, focusY: 0.5, zoom: 1.2 },
       caption: 'Der kleinste Markt.\n\n#westerstede #weihnachtsmarkt', music: { mood: 'ruhig', bpm: '90', genre: 'Indie Folk', searchTerms: ['cozy christmas'], examples: [], reason: 'warm' },
       publish: { date: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10), time: '18:30', reason: 'Feierabend' }, editorNotes: 'Kurze Schnitte.',
     };

@@ -9,11 +9,64 @@ export const BRAND = {
     linen: '#F1E8DD',     // Basis
     raspberry: '#AD1F55', // Signatur
     apricot: '#EC8A52',   // Akzent
-    peach: '#E9B796',     // Ergänzung
-    ink: '#2B2024',       // dunkler Text (warmes Fast-Schwarz, abgeleitet)
+    peach: '#E9B796',     // Pfirsich – weicher Zwischenton
+    raspberryDeep: '#7A1640', // Himbeere tief
+    sand: '#E8DACB',      // zweiter Grundton
+    paper: '#FBF7F2',     // Text auf dunklem Video und auf Himbeere
+    ink: '#2B1B22',       // Tinte – Haupttext statt Schwarz
+    inkSoft: '#665158',   // Tinte leise
   },
   fonts: { headline: 'Fraunces', functional: 'Manrope' },
 };
+
+
+// Lisa's Design-Workbook (Stand 8. Dezember 2026) – "Dieses Workbook enthält nur, was gilt."
+export const WORKBOOK = `# Design-Workbook lisa.be.kind (verbindlich – was hier nicht steht, wird nicht verwendet)
+Leitsatz: „Creating things – mit Gefühl.“ Jeder Post trägt ein Gefühl (Vorfreude · Stolz · Geborgenheit · Staunen · Mut · Erinnerung · Leichtigkeit). Erst das Gefühl, dann der Grund, zuzuschauen.
+- Das Gefühl kommt zuerst – im Hook, auf dem Cover, in der ersten Caption-Zeile. Nicht „So baue ich eine Lampe“, sondern „Ein bisschen Kindheit, ein bisschen Weihnachten.“
+- Jedes Projekt hat ein Warum (für wen, Anlass, Erinnerung). Das Warum zählt mehr als die Anleitung.
+- Prüffrage: Fühlt man danach etwas – oder weiß man nur etwas? Wenn nur wissen: nachschärfen oder weglassen.
+
+## Redaktionelle Haltung
+- Ein kreativer Happy Space: Lisa erzählt Freunden von ihren kleinen Herzensprojekten – nicht als Verkäuferin, nicht als Expertin auf einer Bühne. Die Freude am Machen ist der Mittelpunkt.
+- Vor Hook, Schnitt oder Caption genau EINEN primären Mehrwert benennen: Unterhaltung, Gefühl (Nostalgie, Vorfreude, Wärme, Wiedererkennen), Inspiration (konkrete neue Idee) oder praktischer Nutzen (nachvollziehbarer Trick, Bauidee).
+- Fremden-Test: Warum würde jemand, der Lisa nicht kennt, stehen bleiben? Wenn die Antwort nur „schöne Bilder“, „ästhetisch“ oder „passt ins Raster“ ist: nicht produzieren.
+- Keine Pflicht zur Veröffentlichung: keine Füllposts, keine künstlichen Serien, keine „drei Lichtermomente“ ohne Aussage. Material darf im Archiv bleiben oder Story werden.
+
+## Content-Filter (Freigabebedingung)
+1. Material verstehen: Was ist tatsächlich zu sehen? Welche Handlung, Veränderung, Besonderheit oder Pointe ist belegt? Welche Motivation hat Lisa selbst genannt? Unbekanntes als offene Frage markieren, nicht ergänzen. Schlechte oder doppelte Clips aussortieren.
+2. Klare Story: „Wer zuschaut, bekommt …, weil …“ und „Lisa erzählt das, weil …“ – beide konkret.
+3. Bewertung je 0–2: konkreter Mehrwert, persönliche Perspektive, visuelle Tragfähigkeit, ehrlicher Payoff, Markenstimme. Ab 8/10 und ohne 0 bei Mehrwert, Payoff oder Privatsphäre: ausarbeiten (Reel). Sonst nachschärfen, als Story vorschlagen oder verwerfen.
+
+## Stimme – wie einer Freundin erzählt
+- Neugierig, ideenreich, detailverliebt, experimentierfreudig; Wärme und kleine persönliche Gesten, kein Kitsch. Darf albern sein, ohne sich kleinzumachen.
+- Kurze natürliche Sätze, Ich-Perspektive, gelegentlich ein Einschub, eine kleine Übertreibung oder ein trockener Kommentar. Begeisterung über eine konkrete Sache statt Superlative. Deutsch zuerst; gelegentlich „Happy“, „Offline“, <3 oder :-) – keine Pflicht. Keine künstlich poetische Sprache, keine dauernden Ausrufezeichen.
+- Eigenes Wording: begeistert, nahbar, ehrlich; „Projektchen“ ist gewollt. Material-Listen als Zutaten: „Holz · Acryl · Laser“.
+- Humor nur aus der Situation (Kontraste), keine erfundenen Pannen, keine gespielte Tollpatschigkeit. Nicht jedes Reel braucht einen Gag.
+- Nicht wie Werbung, nicht wie eine Motivationsseite: keine Kaufaufforderung, kein „Must-have“, kein „Das müsst ihr ausprobieren“, kein Eigenlob, keine künstliche Dringlichkeit. „Du kannst das auch“ nur, wenn es aus dem Projekt folgt. Keine erfundenen Gefühle, Preise, Kaufquellen oder privaten Hintergründe. Emojis sparsam.
+- Was rausfliegt: „Drei Lichtermomente für deine Seele“ (keine Aussage), „Dieses DIY wird dein Leben verändern“ (Werbung), „Mit ganz viel Liebe und Magie“ (austauschbar), „Was ist euer Lieblings-DIY?“ (erzwungene Community-Frage). Lieber ein beobachtbares Detail, ein echter Gedanke oder gar kein Text.
+- Beispiele: „24 Kugeln statt 24 Türchen.“ · „Ich bin dann mal offline.“ (Schlafmaske, danach laufender Drucker – nur wenn das Material es zeigt) · „Weihnachtsgefühl: 10/10.“ (persönliche Beobachtung statt Sehenswürdigkeiten-Liste).
+
+## Reel-Dramaturgie – eine kleine Geschichte statt einer Clip-Sammlung
+- 0–2 s Einstieg: klarer visueller Reiz + verständlicher Hook (Ergebnisdetail, Bewegung, Kontrast oder konkrete Frage). Kein unscharfer Zoom, keine Logo-Einleitung. Der Hook darf neugierig machen, muss aber ehrlich einlösbar sein.
+- Entwicklung: nur Schritte, die Verständnis, Spannung oder Gefühl weiterbringen; Detail und Totale abwechseln; keine künstlichen Übergänge oder Effekte ohne Funktion.
+- Payoff: das Ergebnis in Aktion, eine überraschende Auflösung oder die konkrete Idee verständlich machen. Ende, sobald die Geschichte erzählt ist – keine Pflicht zu Teil 2, CTA oder Signatur-Abspann.
+- Qualitätskontrolle: erste Sekunde verständlich? Mehrwert für Fremde konkret? Klingt es nach einer Freundin statt einer Marke? Pointe/Gefühl durch das Material belegt? Texte kurz und lesbar? Keine Wiederholungen, keine Werbung, keine künstliche Emotion?
+
+## Gestaltung im Reel – Text pur, direkt im Bild
+- Keine Kästen, keine Bänder, keine Sticker auf dem Video. Video leicht abgedunkelt, Schrift frei darauf – immer oben links auf der 64-px-Linie. Safe Zone oben 250, unten 340, rechts 160 px.
+- Hook-Bausteine (Option, kein Zwang): Label (Versalien, leise) · Gefühls-Wort (Fraunces Semibold, groß) mit Funkel-Paar · Bindeglied (kursiv, klein) · Highlight-Wort auf der Form (Himbeere oder Apricot im Wechsel). Muster: „EIN BISSCHEN / Kindheit, / ein bisschen / Weihnachten.“ – „AUS RESTEN / Licht, / für lange / Abende.“
+- Fraunces nur für: das eine große Gefühls-Wort, Zahlen, das kursive Bindeglied, das EINE Highlight-Wort, die Signatur. Nie für Labels, erklärende Sätze oder Cover-Titel; nie mehr als ein großes Wort pro Motiv.
+- Ablauf: Cover = Zahl, Serie, Titel mit Highlight. Schritt = Zahl, Titel mit Highlight, ein Satz. Ende = Ausblick in Manrope, Herz und „Lisa“, kein Highlight.
+- Ton: Originalgeräusche ja, keine Stimmen im Hintergrund; Musik wählt Lisa in Instagram.
+
+## Bildsprache & Privatsphäre
+- Echte Projekte im echten Licht: Hände, Werkzeug, Material, das fertige Stück. Wechsel zwischen nah (Detail) und weit (Orte, Natur). Passiv beim Arbeiten gefilmt ist okay.
+- Privatsphäre (aktueller Stand von Lisa, ersetzt die ältere Workbook-Zeile): Levis Gesicht wird auf Fotos immer mit einem kleinen, lustigen, thematisch passenden Emoji abgedeckt; alle anderen Gesichter (außer Lisa) werden weichgezeichnet. Levi wird nie beim Namen genannt. Wohnort bleibt vage. Luxus höchstens als Hauch.
+- Nie: belanglose Posts ohne Gefühl · Kästen, Sticker oder Bänder auf Videos · Regenbögen, Punkt-Muster, Verläufe, Glitzer, Schatten · Blau, Rot-Grün, Barbie-Pink als Gestaltungsfarbe · Produktwerbung für überflüssige Dinge.
+
+## Farben (Gestaltung)
+Himbeere #AD1F55 (Signatur) · Apricot #EC8A52 · Pfirsich #E9B796 · Leinen #F1E8DD · Himbeere tief #7A1640 · Sand #E8DACB · Papier #FBF7F2 · Tinte #2B1B22 · Tinte leise #665158. Ruhiger Grund, ein Farbmoment pro Rasterzeile, pro Motiv höchstens zwei Akzentfarben.`;
 
 export const DEFAULT_BRAND_PROFILE = {
   id: 'brand',
@@ -32,7 +85,7 @@ export const DEFAULT_BRAND_PROFILE = {
   rules: [
     'Keine erfundenen Erlebnisse, Gefühle oder persönlichen Aussagen. Nur, was das Material belegt oder Lisa selbst gesagt hat.',
     'Keine erzwungenen Community-Fragen ("Was meint ihr?" o. ä.).',
-    'Keine erkennbaren Aufnahmen von Lisas Kind. Rückenansichten/Hände nur, wenn das Gesicht nicht erkennbar ist.',
+    'Levis Gesicht auf Fotos immer mit einem lustigen Emoji abdecken, andere Gesichter weichzeichnen; Levi nie beim Namen nennen. Wohnort bleibt vage.',
     'Keine generischen KI-Bilder, keine Stock-Ästhetik, keine austauschbaren Templates.',
     'Hashtags sparsam (3–6), spezifisch statt generisch.',
   ].join('\n'),
@@ -61,5 +114,7 @@ Farben: Leinen ${BRAND.colors.linen} (Basis), Himbeere ${BRAND.colors.raspberry}
 Wirkung: hochwertig, editorial, warm, kreativ, persönlich – nicht verspielt, nicht kitschig, nicht überladen.
 ## Aktuelle Fokus-Themen
 ${b.focusThemes.map((t) => `- ${t}`).join('\n')}
-${b.extraNotes ? `## Zusätzliche Hinweise von Lisa\n${b.extraNotes}` : ''}`.trim();
+${b.extraNotes ? `## Zusätzliche Hinweise von Lisa\n${b.extraNotes}` : ''}
+
+${WORKBOOK}`.trim();
 }

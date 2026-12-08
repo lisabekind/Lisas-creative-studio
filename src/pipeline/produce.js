@@ -21,15 +21,16 @@ Handwerk:
 - Dramaturgie: Einstieg → Aufbau/Spannung → Höhepunkt/Ergebnis → ruhiger Ausklang. Jede Einstellung hat eine Aufgabe.
 - Bewusste Schnitte: Rhythmus variieren (schnelle Details 0,6–1,2 s, ruhige Totalen 2–3,5 s). Schnitte auf Bewegung, Match-Cuts wo möglich. Harte Schnitte als Standard; weiche Übergänge nur, wo sie Bedeutung tragen (Zeitsprung, Stimmungswechsel).
 - Motion: Fotos bekommen dezente Kamerabewegung (push-in, pull-out, pan-left/right/up, static) passend zum Motiv; nicht jede Einstellung gleich.
-- Typografie sparsam: Hook am Anfang, danach höchstens wenige kurze Einblendungen, die echten Mehrwert geben (Ort, Schritt, Fakt). Kein Text auf jedem Clip.
+- Typografie nach dem Design-Workbook (unten): Text pur oben links, keine Kästen; Hook-Bausteine label/feeling/connector/highlight nutzen, wo sie das Gefühl tragen; danach höchstens wenige Einblendungen (step mit Zahl, label, end). Kein Text auf jedem Clip.
 - Was Lisa selbst zu einem Medium notiert hat („Lisa sagt dazu“), ist echt und darf – in ihrer Stimme – in Caption und Einblendungen vorkommen.
 - Texte nur auf Basis des Materials, der Idee und von Lisas Notizen. KEINE erfundenen Erlebnisse, Gefühle, Zitate oder Fakten (Preise, Öffnungszeiten etc. nur wenn im Material sichtbar oder von Lisa genannt).
 - Bildausschnitt: Geh nah ran. Das Motiv (Tresen, Detail, Person) soll das Hochformat füllen – setze focusX/focusY genau aufs Motiv und nutze zoom (1.2–1.8 für Details und Fotos, 1.0–1.3 für Videos), statt viel leeren Rand zu zeigen. Totale nur bewusst als Einordnung.
 - Keine Aufnahme doppelt: Jedes Medium (jedes M) kommt in einem Reel höchstens EINMAL vor – auch nicht mit einem anderen Ausschnitt oder Zeitpunkt desselben Videos. Bei Carousels steht jedes Foto nur auf einer Slide. Lieber ein kürzeres Reel als Wiederholungen.
+- Vor dem Schnitt: primären Mehrwert und „Wer zuschaut, bekommt …, weil …“ klären (in editorNotes festhalten), dazu offene Fragen/fehlendes Material.
 - Hooks: Liefere genau 3 klar unterschiedliche Hook-Varianten (max. 8 Wörter, z. B. Zielgruppen-Ansprache wie „Wer Schokolade liebt, ist hier richtig“, Neugier, konkreter Nutzen). Die stärkste ist „hook“ und steht auch in „hookOptions“ an erster Stelle.
-- Caption: Hook-Zeile, dann 2–5 kurze Absätze mit echtem Mehrwert, natürlich und persönlich im Ton, ohne erfundene Erlebnisse; keine erzwungene Community-Frage; 3–6 spezifische Hashtags am Ende.
+- Caption: erste Zeile trägt das Gefühl (= Hook), dann 2–4 kurze Absätze in Lisas Stimme (Ich-Perspektive, wie einer Freundin erzählt, konkret statt Superlative), ohne erfundene Erlebnisse; KEINE Community-Frage, kein CTA; 3–6 spezifische Hashtags am Ende.
 - Musik: Instagram-Musik wird beim Posten in der App gewählt. Empfiehl Stimmung, Tempo (BPM), Genre und konkrete Suchbegriffe für die Instagram-Musiksuche; optional 2–3 Beispiel-Titel als Richtung.
-- Datenschutz: Verwende nur die angebotenen Medien (sie sind bereits geprüft). Keine erkennbaren Kinder. Kindergesichter sind auf manchen Fotos mit Emoji-Stickern abgedeckt – das gehört so, nicht kommentieren oder wegschneiden. Nenne Lisas Sohn in öffentlichen Texten nie beim Namen. Fremde Gesichter sind auf Fotos weichgezeichnet; in Videos geht das nicht – wähle dort Momente, in denen keine fremden Personen erkennbar im Mittelpunkt stehen.
+- Datenschutz: Verwende nur die angebotenen Medien (sie sind bereits geprüft). Levis Gesicht ist auf Fotos mit einem kleinen, lustigen Emoji abgedeckt – das gehört so (auf Fotos ist das kein „Sticker auf dem Video“ im Sinne des Workbooks), nicht kommentieren oder wegschneiden; der Sticker muss ganz im Bild bleiben. Nenne Lisas Sohn in öffentlichen Texten nie beim Namen. Andere Gesichter sind auf Fotos weichgezeichnet; in Videos geht das nicht – wähle dort Momente ohne erkennbare fremde Gesichter und ohne Levi. Wohnort bleibt vage.
 
 ${brandBrief()}
 
@@ -37,9 +38,14 @@ ${brandBrief()}
 ${learningsBrief()}`;
 
 const TEXT = S.obj({
-  content: S.str('Text der Einblendung, leer wenn keine'),
-  style: S.enum(['hook', 'label', 'statement', 'none']),
-  position: S.enum(['top', 'center', 'bottom']),
+  style: S.enum(['hook', 'step', 'label', 'end', 'none'], 'hook = Einstieg (0–2 s) · step = Schritt mit Zahl · label = nur Versalien-Zeile · end = Ausblick mit Herz + „Lisa“ · none = kein Text'),
+  label: S.str('Label: 1–3 Wörter, Versalien (Serie/Ort, z. B. "PROJEKTCHEN", "EIN BISSCHEN"), sonst leer'),
+  number: S.str('Zahl in Fraunces Light (z. B. "01", "07", "Nº 08"), sonst leer'),
+  feeling: S.str('nur hook: das EINE Gefühls-Wort/kurze Zeile in Fraunces Semibold, z. B. "Kindheit," – sonst leer'),
+  connector: S.str('Bindeglied kursiv, 1–3 Wörter, z. B. "ein bisschen", sonst leer'),
+  title: S.str('Titel/Hook-Satz in Manrope Bold, kurz (bei hook ohne feeling: der Hook-Text), sonst leer'),
+  highlight: S.str('genau EIN Highlight-Wort (aus title, oder nach feeling/connector die Pointe), sonst leer'),
+  body: S.str('nur step: ein kurzer erklärender Satz, sonst leer'),
 });
 const REEL_SCHEMA = S.obj({
   title: S.str('Arbeitstitel'),
@@ -59,7 +65,7 @@ const REEL_SCHEMA = S.obj({
     transition: S.enum(['cut', 'fade', 'dissolve', 'slide', 'zoom']),
     purpose: S.str('Aufgabe dieser Einstellung in der Dramaturgie'),
   })),
-  cover: S.obj({ mediaRef: S.str(), frameTime: S.num('Sekunde bei Video, sonst 0'), title: S.str('Cover-Titel, max. 6 Wörter'), subtitle: S.str('optional, sonst leer'), focusX: S.num(), focusY: S.num(), zoom: S.num('1–1.8') }),
+  cover: S.obj({ mediaRef: S.str(), frameTime: S.num('Sekunde bei Video, sonst 0'), number: S.str('Zahl (z. B. Serien-Nummer) oder leer'), label: S.str('Serie/Ort in Versalien oder leer'), title: S.str('Cover-Titel in Manrope, max. 5 Wörter'), highlight: S.str('EIN Wort aus dem Titel auf der Highlight-Form'), focusX: S.num(), focusY: S.num(), zoom: S.num('1–1.8') }),
   caption: S.str('vollständige Caption inkl. Hashtags am Ende'),
   music: S.obj({ mood: S.str(), bpm: S.str(), genre: S.str(), searchTerms: S.arr(S.str()), examples: S.arr(S.str()), reason: S.str() }),
   publish: S.obj({ date: S.str('YYYY-MM-DD'), time: S.str('HH:MM'), reason: S.str() }),
@@ -149,8 +155,17 @@ export function swapHook(plan, format, oldHook, newHook) {
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
   let hit = false;
   if (format === 'reel') {
-    for (const s of p.segments || []) if (s.text && norm(s.text.content) === norm(oldHook)) { s.text.content = newHook; hit = true; }
-    if (!hit && p.segments?.length) { p.segments[0].text = { ...(p.segments[0].text || {}), content: newHook, style: 'hook', position: p.segments[0].text?.position || 'center' }; }
+    const txt = (t) => norm([t?.feeling, t?.connector, t?.title || t?.content, t?.highlight].filter(Boolean).join(' '));
+    const first = p.segments?.[0];
+    if (first) {
+      const label = first.text?.label || '';
+      const words = String(newHook).trim().split(/\s+/);
+      const keep = first.text?.highlight && norm(newHook).includes(norm(first.text.highlight)) ? first.text.highlight : '';
+      // a hook Lisa picked goes in as a clean Manrope line; the highlight stays if the word is still there
+      first.text = { style: 'hook', label, number: '', feeling: '', connector: '', title: newHook, highlight: keep || (words.length > 2 ? '' : ''), body: '', content: newHook };
+      hit = true;
+    }
+    for (const sg of (p.segments || []).slice(1)) if (sg.text && txt(sg.text) === norm(oldHook)) { sg.text = { ...sg.text, title: newHook, content: newHook }; }
   } else {
     for (const s of p.slides || []) if (norm(s.headline) === norm(oldHook)) { s.headline = newHook; hit = true; }
     if (!hit && p.slides?.length) p.slides[0].headline = newHook;
@@ -290,7 +305,7 @@ async function renderPlan(format, plan, refs, dir) {
         kind: m.kind, file: await localFile(m, dir, cache), mediaId: m.id,
         start, duration: m.kind === 'video' ? Math.min(duration, m.duration - start) : duration, maxDuration: m.kind === 'video' ? Math.max(0, m.duration - start - 0.05) : 4,
         motion: s.motion, focusX: s.focusX, focusY: s.focusY, zoom: s.zoom, transition: s.transition,
-        text: s.text?.content && s.text.style !== 'none' ? s.text : null,
+        text: s.text && s.text.style !== 'none' && [s.text.label, s.text.number, s.text.feeling, s.text.connector, s.text.title, s.text.highlight, s.text.body, s.text.content].some((x) => String(x || '').trim()) ? s.text : null,
       });
     }
     if (!segments.length) throw new Error('Regieplan ohne gültige Segmente');
@@ -298,7 +313,7 @@ async function renderPlan(format, plan, refs, dir) {
     const cm = refs.get(plan.cover.mediaRef) || refs.get(plan.segments[0].mediaRef);
     const out = await renderReel({
       kicker: plan.kicker, segments,
-      cover: { kind: cm.kind, file: await localFile(cm, dir, cache), frameTime: plan.cover.frameTime, title: plan.cover.title, subtitle: plan.cover.subtitle, focusX: plan.cover.focusX, focusY: plan.cover.focusY, zoom: plan.cover.zoom },
+      cover: { kind: cm.kind, file: await localFile(cm, dir, cache), frameTime: plan.cover.frameTime, title: plan.cover.title, number: plan.cover.number, label: plan.cover.label, highlight: plan.cover.highlight, focusX: plan.cover.focusX, focusY: plan.cover.focusY, zoom: plan.cover.zoom },
     }, dir);
     return { ...out, mediaIds: [...new Set(segments.map((s) => s.mediaId))] };
   }
