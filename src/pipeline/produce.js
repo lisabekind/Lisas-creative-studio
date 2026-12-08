@@ -22,7 +22,8 @@ Handwerk:
 - Bewusste Schnitte: Rhythmus variieren (schnelle Details 0,6–1,2 s, ruhige Totalen 2–3,5 s). Schnitte auf Bewegung, Match-Cuts wo möglich. Harte Schnitte als Standard; weiche Übergänge nur, wo sie Bedeutung tragen (Zeitsprung, Stimmungswechsel).
 - Motion: Fotos bekommen dezente Kamerabewegung (push-in, pull-out, pan-left/right/up, static) passend zum Motiv; nicht jede Einstellung gleich.
 - Typografie sparsam: Hook am Anfang, danach höchstens wenige kurze Einblendungen, die echten Mehrwert geben (Ort, Schritt, Fakt). Kein Text auf jedem Clip.
-- Texte nur auf Basis des Materials und der Idee. KEINE erfundenen Erlebnisse, Gefühle, Zitate oder Fakten (Preise, Öffnungszeiten etc. nur wenn im Material sichtbar oder von Lisa genannt).
+- Was Lisa selbst zu einem Medium notiert hat („Lisa sagt dazu“), ist echt und darf – in ihrer Stimme – in Caption und Einblendungen vorkommen.
+- Texte nur auf Basis des Materials, der Idee und von Lisas Notizen. KEINE erfundenen Erlebnisse, Gefühle, Zitate oder Fakten (Preise, Öffnungszeiten etc. nur wenn im Material sichtbar oder von Lisa genannt).
 - Caption: Hook-Zeile, dann 2–5 kurze Absätze mit echtem Mehrwert, natürlich und persönlich im Ton, ohne erfundene Erlebnisse; keine erzwungene Community-Frage; 3–6 spezifische Hashtags am Ende.
 - Musik: Instagram-Musik wird beim Posten in der App gewählt. Empfiehl Stimmung, Tempo (BPM), Genre und konkrete Suchbegriffe für die Instagram-Musiksuche; optional 2–3 Beispiel-Titel als Richtung.
 - Datenschutz: Verwende nur die angebotenen Medien (sie sind bereits geprüft). Keine erkennbaren Kinder.
@@ -102,7 +103,7 @@ async function directorCall(idea, media, post) {
   for (const [i, m] of media.entries()) {
     const ref = `M${i + 1}`;
     refs.set(ref, m);
-    content.push({ type: 'text', text: `${ref}: ${m.kind === 'video' ? `Video ${m.duration.toFixed(1)} s (Kontaktbogen, Zeitstempel oben links)` : `Foto ${m.width}×${m.height}`} · ${m.analysis.description}${m.analysis.videoMoments?.length ? ` · Momente: ${m.analysis.videoMoments.map((v) => `${v.t}s ${v.description} (${v.strength})`).join('; ')}` : ''} · Fokus ${m.analysis.focus?.x?.toFixed(2)},${m.analysis.focus?.y?.toFixed(2)}${m.usedInPosts?.length ? ' · schon verwendet' : ''}` });
+    content.push({ type: 'text', text: `${ref}: ${m.kind === 'video' ? `Video ${m.duration.toFixed(1)} s (Kontaktbogen, Zeitstempel oben links)` : `Foto ${m.width}×${m.height}`} · ${m.analysis.description}${m.analysis.videoMoments?.length ? ` · Momente: ${m.analysis.videoMoments.map((v) => `${v.t}s ${v.description} (${v.strength})`).join('; ')}` : ''} · Fokus ${m.analysis.focus?.x?.toFixed(2)},${m.analysis.focus?.y?.toFixed(2)}${m.usedInPosts?.length ? ' · schon verwendet' : ''}${m.lisaNote ? ` · Lisa sagt dazu: „${m.lisaNote.replace(/\s+/g, ' ').slice(0, 600)}“` : ''}` });
     content.push(imageBlock(await storage.get(m.analysisKey)));
   }
   const revision = post?.revisionRequest

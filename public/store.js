@@ -60,6 +60,7 @@ const localApply = {
     if (e.retry) ch.status = 'ingested';
     patch('media', e.id, ch);
   },
+  'media.note': (e) => patch('media', e.id, { lisaNote: e.text || null }),
   'story.rename': (e) => patch('stories', e.id, { ...(e.title ? { title: e.title } : {}), ...(e.place !== undefined ? { place: e.place } : {}) }),
   'settings.brand': (e) => { if (e.brand) put('settings', { ...setting('brand'), ...e.brand, id: 'brand' }); },
   'settings.production': (e) => put('settings', { ...setting('production'), maxReady: Number(e.maxReady) || 4, id: 'production' }),
@@ -96,7 +97,7 @@ const mediaCard = (m) => m && ({
   id: m.id, kind: m.kind, thumb: thumb(m), display: blobUrl(m.displayKey), original: m.kind === 'video' ? blobUrl(m.originalKey) : null,
   takenAt: m.takenAt, duration: m.duration, status: m.status, description: m.analysis?.description, tags: m.analysis?.tags || [],
   quality: m.analysis?.quality, potential: m.analysis?.contentPotential, storyId: m.storyId, restricted: !!m.restricted && !m.released,
-  restrictedReason: m.restrictedReason, released: !!m.released, excluded: !!m.excluded, used: m.usedInPosts?.length || 0, error: m.error || null,
+  restrictedReason: m.restrictedReason, released: !!m.released, excluded: !!m.excluded, used: m.usedInPosts?.length || 0, error: m.error || null, lisaNote: m.lisaNote || '',
 });
 function ideaCard(i) {
   const stories = (i.storyIds || []).map((id) => get('stories', id)).filter(Boolean);
@@ -213,6 +214,11 @@ const routes = [
     await send('media.update', { id, ...b });
     return mediaCard(get('media', id));
   }],
+  ['PUT', /^\/api\/media\/([^/]+)\/note$/, async (q, b, [, id]) => { await send('media.note', { id, text: String(b.text || '').slice(0, 3000) }); }],
+  ['GET', /^\/api\/inbox$/, async () => {
+    const files = (await gh.listDir('inbox')).filter((f) => f.type !== 'dir' && !f.name.startsWith('.') && !f.name.endsWith('.context.json'));
+    return { count: files.length, run: studioRun() };
+  }],
   ['PATCH', /^\/api\/stories\/([^/]+)$/, async (q, b, [, id]) => { await send('story.rename', { id, title: b.title, place: b.place }); return get('stories', id); }],
   ['GET', /^\/api\/insights$/, () => {
     const metrics = all('metrics').sort((a, b) => ((a.timestamp || '') < (b.timestamp || '') ? 1 : -1));
@@ -297,5 +303,22 @@ export async function uploadMedia(file) {
   if (file.size > MAX_UPLOAD) throw err('Zu groß (max. ca. 95 MB). Bitte kürzer oder in 1080p exportieren.');
   const safe = (file.name || 'upload').normalize('NFKD').replace(/[^\w.-]+/g, '_').slice(-80);
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
-  await gh.createFile(`inbox/${stamp}-${Math.random().toString(16).slice(2, 6)}-${safe}`, file, 'App: Upload');
+  const name = `${stamp}-${Math.random().toString(16).slice(2, 6)}-${safe}`;
+  await gh.createFile(`inbox/${name}`, file, 'App: Upload');
+  return name;
+}
+
+/** Lisa's note for a batch of uploads (text, also dictated). */
+export async function uploadContext(names, text) {
+  if (!names.length || !String(text || '').trim()) return;
+  const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+  await gh.createFile(`inbox/${stamp}-ctx-${Math.random().toString(16).slice(2, 8)}.context.json`, JSON.stringify({ files: names, text: String(text).slice(0, 3000), at: now() }), 'App: Notiz zum Upload');
+}
+
+// Remember what this device already uploaded, so nothing is sent twice by accident.
+const UKEY = 'lcs.uploaded';
+const sig = (f) => `${f.name}|${f.size}|${f.lastModified}`;
+export function alreadyUploaded(f) { try { return (JSON.parse(localStorage.getItem(UKEY) || '[]')).includes(sig(f)); } catch { return false; } }
+export function markUploaded(f) {
+  try { const l = JSON.parse(localStorage.getItem(UKEY) || '[]'); l.push(sig(f)); localStorage.setItem(UKEY, JSON.stringify(l.slice(-2000))); } catch { /* ignore */ }
 }

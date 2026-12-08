@@ -21,7 +21,7 @@ const I = {
 };
 
 // ---------- data (private GitHub repository, see store.js) ----------
-import { api, load, invalidate, uploadMedia, pendingCount, MAX_UPLOAD } from './store.js';
+import { api, load, invalidate, uploadMedia, uploadContext, alreadyUploaded, markUploaded, pendingCount, MAX_UPLOAD } from './store.js';
 import * as gh from './gh.js';
 
 function toast(msg, ms = 2800) {
@@ -86,24 +86,88 @@ function shell(content, { title, back } = {}) {
 const loading = () => shell('<div class="empty"><span class="spinner"></span></div>');
 
 // ---------- upload ----------
+// Dictation into a textarea (Web Speech API where available; otherwise the keyboard's mic works too).
+function attachDictation(btn, textarea, info) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { btn.onclick = () => { textarea.focus(); info.textContent = 'Tipp: Nutze das Mikrofon unten auf deiner Tastatur zum Diktieren.'; }; return; }
+  let recog = null;
+  btn.onclick = () => {
+    if (recog) { recog.stop(); return; }
+    recog = new SR(); recog.lang = 'de-DE'; recog.continuous = true; recog.interimResults = false;
+    const base = textarea.value.trim();
+    let said = '';
+    recog.onresult = (e) => { for (let k = e.resultIndex; k < e.results.length; k++) if (e.results[k].isFinal) said += e.results[k][0].transcript + ' '; textarea.value = (base ? `${base} ` : '') + said.trim(); };
+    recog.onend = () => { recog = null; btn.classList.remove('on'); btn.innerHTML = I.mic; info.textContent = textarea.value ? 'Übernommen. Du kannst den Text noch anpassen.' : ''; };
+    recog.onerror = () => { info.textContent = 'Diktieren klappt hier nicht – nutze das Mikrofon deiner Tastatur.'; };
+    try { recog.start(); btn.classList.add('on'); btn.innerHTML = I.stop; info.textContent = 'Ich höre zu … Tippe erneut zum Beenden.'; } catch { recog = null; }
+  };
+}
+
 async function uploadFiles(files) {
   if (!files.length) return;
-  const close = sheet(`<div class="kicker">Import</div><h2 style="margin:6px 0 14px">${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} werden hochgeladen</h2><div class="progress"><i style="width:0"></i></div><p class="small" id="upInfo" style="margin-top:10px">Bitte die App offen lassen, bis der Balken voll ist. Benennen oder sortieren musst du nichts.</p>`);
-  const bar = $('.sheet .progress i');
-  let done = 0, ok = 0;
-  for (const f of files) {
-    $('#upInfo').textContent = `${f.name || 'Datei'} (${(f.size / 1048576).toFixed(1)} MB) …`;
-    try {
-      if (f.size > MAX_UPLOAD) throw new Error('zu groß – bitte in 1080p exportieren oder kürzen');
-      await uploadMedia(f);
-      ok++;
-    } catch (e) { toast(`${f.name}: ${e.message}`, 5000); }
-    done++;
-    bar.style.width = `${(done / files.length) * 100}%`;
-  }
-  close();
-  toast(`${ok} ${ok === 1 ? 'Datei' : 'Dateien'} im Studio angekommen. Sie werden beim nächsten Studio-Lauf gesichtet.`, 4500);
-  route();
+  const dupes = files.filter(alreadyUploaded);
+  const fresh = files.filter((f) => !alreadyUploaded(f));
+  const thumbs = files.slice(0, 12).map((f) => f.type.startsWith('image/')
+    ? `<img src="${URL.createObjectURL(f)}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none">`
+    : `<div style="width:64px;height:64px;border-radius:10px;flex:none;display:grid;place-items:center;background:var(--peach,#E9B796);font-size:12px">Video</div>`).join('');
+  sheet(`
+    <div id="upCompose">
+      <div class="kicker">Ins Studio</div>
+      <h2 style="margin:6px 0 12px">${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'}</h2>
+      <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px">${thumbs}</div>
+      ${dupes.length ? `<p class="small" style="color:var(--raspberry)">${dupes.length === files.length ? 'Diese Auswahl hast du schon hochgeladen.' : `${dupes.length} davon hast du schon hochgeladen – sie werden übersprungen.`}</p>` : ''}
+      <label class="field" style="margin-top:12px"><span>Was sollte dein Team wissen? <i>(optional)</i></span>
+        <textarea id="upNote" placeholder="z. B. Wo war das? Was war besonders? Wie heißt der Ort oder das Projekt? Was hast du erlebt?" style="min-height:110px"></textarea></label>
+      <div class="row" style="margin-top:8px"><button class="rec" id="upMic" type="button" aria-label="Diktieren">${I.mic}</button><span class="small grow" id="upMicInfo">Tippen und erzählen – wird als Text übernommen.</span></div>
+      <p class="small" style="margin-top:10px">Deine Notiz nutzt das Team für Captions und Einordnung – nur so, wie du es sagst.</p>
+      <div class="actions two" style="margin-top:12px">
+        ${dupes.length === files.length ? '<button class="btn primary" id="upForce">Trotzdem hochladen</button>' : `<button class="btn primary" id="upGo">Hochladen</button>`}
+        <button class="btn ghost" id="upCancel">Abbrechen</button></div>
+    </div>
+    <div id="upRun" hidden>
+      <div class="kicker">Wird hochgeladen</div>
+      <h2 style="margin:6px 0 14px" id="upTitle">0 von ${fresh.length || files.length}</h2>
+      <div class="progress"><i style="width:0"></i></div>
+      <p class="small" id="upInfo" style="margin-top:10px">Bitte die App offen lassen, bis der Haken erscheint.</p>
+    </div>
+    <div id="upDone" hidden style="text-align:center;padding:10px 0 4px">
+      <div style="width:72px;height:72px;border-radius:50%;background:var(--raspberry);color:#fff;display:grid;place-items:center;margin:0 auto 14px;font-size:38px;line-height:1">✓</div>
+      <h2 style="margin:0 0 8px" id="doneTitle"></h2>
+      <p id="doneText" style="margin:0 auto;max-width:32ch"></p>
+      <div id="doneErr" class="small" style="color:var(--raspberry);margin-top:10px;text-align:left"></div>
+      <button class="btn primary block" id="upOk" style="margin-top:18px">Fertig</button>
+    </div>`, (el, close) => {
+    attachDictation($('#upMic', el), $('#upNote', el), $('#upMicInfo', el));
+    $('#upCancel', el).onclick = close;
+    $('#upOk', el).onclick = () => { close(); route(); };
+    const start = async (list) => {
+      const note = $('#upNote', el).value.trim();
+      $('#upCompose', el).hidden = true; $('#upRun', el).hidden = false;
+      const bar = $('.progress i', el);
+      const names = [], failed = [];
+      for (const [i, f] of list.entries()) {
+        $('#upTitle', el).textContent = `${i + 1} von ${list.length}`;
+        $('#upInfo', el).textContent = `${f.name || 'Datei'} (${(f.size / 1048576).toFixed(1)} MB) … Bitte die App offen lassen.`;
+        try {
+          if (f.size > MAX_UPLOAD) throw new Error('zu groß – bitte in 1080p exportieren oder kürzen');
+          names.push(await uploadMedia(f));
+          markUploaded(f);
+        } catch (e) { failed.push(`${f.name}: ${e.message}`); }
+        bar.style.width = `${((i + 1) / list.length) * 100}%`;
+      }
+      let noteSaved = false;
+      if (note && names.length) { try { await uploadContext(names, note); noteSaved = true; } catch (e) { failed.push(`Notiz: ${e.message}`); } }
+      let when = 'beim nächsten Studio-Lauf';
+      try { const r = (await api('/api/inbox')).run; if (r.schedule) when = `beim nächsten Studio-Lauf (${r.schedule.replace(/^täglich/, 'täglich')})`; } catch { /* offline */ }
+      $('#upRun', el).hidden = true; $('#upDone', el).hidden = false;
+      $('#doneTitle', el).textContent = names.length ? `${names.length} ${names.length === 1 ? 'Datei ist' : 'Dateien sind'} angekommen` : 'Nichts hochgeladen';
+      $('#doneText', el).textContent = names.length ? `Sicher im Studio gespeichert${noteSaved ? ', zusammen mit deiner Notiz' : ''}. Dein Team sichtet alles ${when}.` : 'Bitte versuch es gleich noch einmal.';
+      if (!names.length) $('#upDone > div', el).style.background = 'var(--ink, #2B2024)';
+      $('#doneErr', el).innerHTML = failed.map((x) => `• ${h(x)}`).join('<br>');
+    };
+    $('#upGo', el)?.addEventListener('click', () => start(fresh));
+    $('#upForce', el)?.addEventListener('click', () => start(files));
+  });
 }
 
 const runInfo = (r) => {
@@ -119,7 +183,7 @@ const runInfo = (r) => {
 // ---------- views ----------
 async function viewToday() {
   loading();
-  const d = await api('/api/today');
+  const [d, inbox] = await Promise.all([api('/api/today'), api('/api/inbox').catch(() => ({ count: 0 }))]);
   badge.studio = d.ready.length > 0;
   const b = d.briefing && d.briefing.date === isoDay() ? d.briefing : d.briefing;
   const hour = Number(new Date().toLocaleString('de-DE', { timeZone: TZ, hour: '2-digit', hour12: false }));
@@ -134,7 +198,9 @@ async function viewToday() {
       ${b?.shootIdea ? `<p class="small" style="margin-top:12px"><b style="color:var(--raspberry)">Motiv-Tipp:</b> ${h(b.shootIdea)}</p>` : ''}
     </section>
 
-    ${empty ? `<section class="sec card"><h3>Erste Schritte</h3><ol class="steps"><li>Richte den iPhone-Kurzbefehl ein (Mehr → Einstellungen → Medienimport). Dann kommen Fotos aus deinem Album „Studio“ automatisch an.</li><li>Oder tippe oben rechts auf <b>+</b> und wähle Fotos und Videos aus.</li><li>Aktiviere Benachrichtigungen, damit du hörst, wenn etwas fertig ist.</li></ol><button class="btn primary block" onclick="document.getElementById('fileInput').click()">Medien hinzufügen</button></section>` : ''}
+    ${inbox.count ? `<section class="sec card row"><div style="width:40px;height:40px;border-radius:50%;background:var(--raspberry);color:#fff;display:grid;place-items:center;flex:none;font-size:20px">✓</div><div class="grow"><b>${inbox.count} ${inbox.count === 1 ? 'Datei' : 'Dateien'} angekommen</b><div class="small">Dein Team sichtet ${inbox.count === 1 ? 'sie' : 'sie'} beim nächsten Studio-Lauf${inbox.run?.schedule ? ` (${h(inbox.run.schedule)})` : ''}.</div></div></section>` : ''}
+
+    ${empty && !inbox.count ? `<section class="sec card"><h3>Erste Schritte</h3><ol class="steps"><li>Richte den iPhone-Kurzbefehl ein (Mehr → Einstellungen → Medienimport). Dann kommen Fotos aus deinem Album „Studio“ automatisch an.</li><li>Oder tippe oben rechts auf <b>+</b> und wähle Fotos und Videos aus.</li><li>Aktiviere Benachrichtigungen, damit du hörst, wenn etwas fertig ist.</li></ol><button class="btn primary block" onclick="document.getElementById('fileInput').click()">Medien hinzufügen</button></section>` : ''}
 
     ${d.ready.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Deine Entscheidung</span><span class="small">${d.ready.length} bereit</span></div>
       <div class="stack">${d.ready.map((p) => `<a class="card decision" href="#/post/${p.id}">
@@ -393,6 +459,8 @@ async function mediaSheet(id) {
     <p style="margin:10px 0">${h(m.description || (m.status === 'error' ? `Fehler: ${m.error}` : 'Wird noch analysiert …'))}</p>
     <div class="chips">${(m.tags || []).map((t) => `<span class="chip">${h(t)}</span>`).join('')}</div>
     ${a.quality ? `<dl class="facts"><div><dt>Qualität</dt><dd>${meter(a.quality)}</dd></div><div><dt>Content-Potenzial</dt><dd>${meter(a.contentPotential)}</dd></div>${a.videoMoments?.length ? `<div><dt>Starke Momente</dt><dd>${a.videoMoments.map((v) => `${v.t}s – ${h(v.description)}`).join('<br>')}</dd></div>` : ''}</dl>` : ''}
+    <label class="field" style="margin-top:14px"><span>Deine Notiz fürs Team</span><textarea id="mNote" placeholder="Wo war das, was war besonders?" style="min-height:80px">${h(m.lisaNote)}</textarea></label>
+    <div class="row" style="margin-top:6px"><button class="rec" id="mMic" type="button" aria-label="Diktieren">${I.mic}</button><span class="small grow" id="mMicInfo"></span><button class="btn soft sm" id="mSave">Notiz speichern</button></div>
     ${m.restrictedReason ? `<p class="card small" style="margin-top:14px"><b>Datenschutz:</b> zurückgehalten – ${h(m.restrictedReason)}.${m.released ? ' Von dir freigegeben.' : ''}</p>` : ''}
     <div class="stack" style="margin-top:14px">
       ${m.restrictedReason && m.restrictedReason !== 'Kind erkennbar' ? `<button class="btn soft block" id="rel">${m.released ? 'Wieder sperren' : 'Für Produktionen freigeben'}</button>` : ''}
@@ -400,6 +468,8 @@ async function mediaSheet(id) {
       ${m.status === 'error' ? '<button class="btn soft block" id="retry">Erneut versuchen</button>' : ''}
     </div>`, (el, close) => {
     $('#rel', el)?.addEventListener('click', async () => { try { await api(`/api/media/${id}`, { method: 'PATCH', body: { released: !m.released } }); close(); route(); } catch (e) { toast(e.message); } });
+    attachDictation($('#mMic', el), $('#mNote', el), $('#mMicInfo', el));
+    $('#mSave', el).onclick = async () => { try { await api(`/api/media/${id}/note`, { method: 'PUT', body: { text: $('#mNote', el).value } }); toast('Gespeichert – das Team nutzt es ab dem nächsten Studio-Lauf'); } catch (e) { toast(e.message); } };
     $('#exc', el).onclick = async () => { await api(`/api/media/${id}`, { method: 'PATCH', body: { excluded: !m.excluded } }); close(); route(); };
     $('#retry', el)?.addEventListener('click', async () => { await api(`/api/media/${id}`, { method: 'PATCH', body: { retry: true } }); close(); toast('Wird erneut verarbeitet'); });
   });

@@ -15,6 +15,7 @@ function km(a, b) {
 }
 
 const t = (m) => new Date(m.takenAt).getTime();
+const lisa = (m) => (m.lisaNote ? ` · Lisa sagt dazu: „${m.lisaNote.replace(/\s+/g, ' ').slice(0, 600)}“` : '');
 
 // Same afternoon, different topic (hotel → market) must not become one story:
 // themes are compatible when unknown or when they share a meaningful word.
@@ -70,7 +71,7 @@ export async function nameStories(limit = 12) {
   if (!pending.length) return 0;
   const lines = pending.map((s) => {
     const media = s.mediaIds.map((id) => db.get('media', id)).filter(Boolean);
-    const desc = media.slice(0, 10).map((m) => `  - ${m.kind}: ${m.analysis?.description} [${m.analysis?.placeGuess || ''}; Thema: ${m.analysis?.themeGuess}]`).join('\n');
+    const desc = media.slice(0, 10).map((m) => `  - ${m.kind}: ${m.analysis?.description} [${m.analysis?.placeGuess || ''}; Thema: ${m.analysis?.themeGuess}]${lisa(m)}`).join('\n');
     return `Story ${s.id} · ${s.start.slice(0, 10)}${s.end.slice(0, 10) !== s.start.slice(0, 10) ? ` bis ${s.end.slice(0, 10)}` : ''} · ${media.length} Medien${s.gps ? ` · GPS ${s.gps.lat.toFixed(3)},${s.gps.lon.toFixed(3)}` : ''}${s.title ? ` · bisheriger Titel: ${s.title}` : ''}\n${desc}`;
   }).join('\n\n');
 

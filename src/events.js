@@ -24,11 +24,22 @@ export async function importInbox() {
   const dir = path.join(config.dataDir, 'inbox');
   let fresh = 0, dupes = 0;
   const errors = [];
+  // notes Lisa added while uploading: <stamp>-ctx-<id>.context.json { files: [...], text }
+  const notes = new Map();
+  for (const f of (await list(dir)).filter((x) => x.endsWith('.context.json'))) {
+    try {
+      const c = JSON.parse(await fsp.readFile(path.join(dir, f), 'utf8'));
+      const text = String(c.text || '').trim().slice(0, 3000);
+      if (text) for (const name of c.files || []) notes.set(name, text);
+    } catch { /* ignore broken file */ }
+    await fsp.rm(path.join(dir, f), { force: true });
+  }
   for (const f of await list(dir)) {
     const file = path.join(dir, f);
     const name = f.replace(/^\d{8,}[-_]([0-9a-f]{4}-)?/, '');
     try {
       const { media, duplicate } = await registerUpload(file, { filename: name, mime: MIME[path.extname(name).toLowerCase()], source: 'inbox' });
+      if (notes.has(f)) addNote(media.id, notes.get(f));
       if (duplicate) dupes++;
       else { fresh++; await ingestMedia(media); }
       await fsp.rm(file, { force: true });
@@ -39,6 +50,15 @@ export async function importInbox() {
   }
   if (fresh) logActivity('import', `${fresh} neue Medien importiert`, {});
   return { imported: fresh, duplicates: dupes, errors };
+}
+
+function addNote(id, text) {
+  const m = db.get('media', id);
+  if (!m || !text) return;
+  const lisaNote = m.lisaNote && !m.lisaNote.includes(text) ? `${m.lisaNote}\n${text}` : text;
+  db.patch('media', id, { lisaNote });
+  // let the story be re-named/re-planned with the new information
+  if (m.storyId && db.get('stories', m.storyId)) db.patch('stories', m.storyId, { needsNaming: true });
 }
 
 const markUsed = (p) => {
@@ -128,6 +148,13 @@ const handlers = {
     }
     if (e.retry && m.status === 'error') changes.status = m.analysisKey ? 'ingested' : 'new';
     db.patch('media', m.id, changes);
+  },
+  'media.note'(e) {
+    const m = db.get('media', e.id);
+    if (!m) return 'unbekannt';
+    const text = String(e.text || '').trim().slice(0, 3000);
+    db.patch('media', m.id, { lisaNote: text || null });
+    if (text && m.storyId && db.get('stories', m.storyId)) db.patch('stories', m.storyId, { needsNaming: true });
   },
   'story.rename'(e) {
     const s = db.get('stories', e.id);

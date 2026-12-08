@@ -27,6 +27,8 @@ const IDEA = S.obj({
 });
 const SCHEMA = S.obj({ ideas: S.arr(IDEA) });
 
+const lisa = (m) => (m.lisaNote ? ` · Lisa sagt dazu: „${m.lisaNote.replace(/\s+/g, ' ').slice(0, 600)}“` : '');
+
 function storyDigest(s) {
   const media = storyMedia(s);
   if (!media.length) return null;
@@ -40,7 +42,7 @@ function storyDigest(s) {
 ${s.start.slice(0, 10)}${s.place ? ` · ${s.place}` : ''} · ${photos} Fotos, ${videos} Videos (${Math.round(videoSecs)} s) · Ø Qualität ${avgQ} · bereits verwendet: ${used}/${media.length}${s.focusTheme ? ` · Fokus-Thema: ${s.focusTheme}` : ''}
 ${s.summary || ''}
 Stärkstes Material:
-${best.map((m) => `- ${m.kind}${m.kind === 'video' ? ` ${Math.round(m.duration)}s` : ''} (Potenzial ${m.analysis?.contentPotential}): ${m.analysis?.description}${m.analysis?.videoMoments?.length ? ` Momente: ${m.analysis.videoMoments.map((v) => `${v.t}s ${v.description}`).join('; ')}` : ''}`).join('\n')}`;
+${best.map((m) => `- ${m.kind}${m.kind === 'video' ? ` ${Math.round(m.duration)}s` : ''} (Potenzial ${m.analysis?.contentPotential}): ${m.analysis?.description}${m.analysis?.videoMoments?.length ? ` Momente: ${m.analysis.videoMoments.map((v) => `${v.t}s ${v.description}`).join('; ')}` : ''}${lisa(m)}`).join('\n')}`;
 }
 
 export function shouldRunRadar() {

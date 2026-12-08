@@ -9,6 +9,7 @@ const SYSTEM = () => `Du bist die Bildredaktion von „Lisas Creative Studio“ 
 Du analysierst Fotos und Videos aus Lisas Medienarchiv, damit das Team später entscheiden kann, was daraus für Instagram entstehen kann.
 
 Arbeitsweise:
+- Lisas Notizen sind verlässliche Informationen von ihr selbst (Ort, Namen, Anlass, was sie erlebt hat): nutze sie für Ort, Thema und Beschreibung. Datenschutz-Einschätzungen triffst du trotzdem nur nach dem Bild.
 - Beschreibe nur, was sichtbar ist. Erfinde keine Geschichten, Gefühle oder Erlebnisse.
 - Bei Videos bekommst du einen Kontaktbogen mit 6 Einzelbildern; die Zeitstempel stehen oben links in jedem Bild. Nenne starke Momente mit Zeitstempel.
 - Bewerte Qualität (Schärfe, Licht, Komposition) und Content-Potenzial ehrlich auf einer Skala von 1–10.
@@ -57,6 +58,7 @@ export async function analyzeBatch(batch) {
       `Medium ${i}: ${m.kind === 'video' ? `Video, ${m.duration?.toFixed(1)} s, Kontaktbogen` : 'Foto'}`,
       m.takenAt ? `aufgenommen ${m.takenAt.slice(0, 16).replace('T', ' ')}` : '',
       m.gps ? `GPS ${m.gps.lat.toFixed(4)}, ${m.gps.lon.toFixed(4)}` : '',
+      m.lisaNote ? `Lisas Notiz dazu (verlässlich, von Lisa selbst): „${m.lisaNote.replace(/\s+/g, ' ').slice(0, 600)}“` : '',
     ].filter(Boolean).join(' · ');
     content.push({ type: 'text', text: meta });
     content.push(imageBlock(img));
