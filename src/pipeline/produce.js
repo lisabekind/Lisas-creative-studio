@@ -27,6 +27,7 @@ Handwerk:
 - Bildausschnitt: Geh nah ran. Das Motiv (Tresen, Detail, Person) soll das Hochformat füllen – setze focusX/focusY genau aufs Motiv und nutze zoom (1.2–1.8 für Details und Fotos, 1.0–1.3 für Videos), statt viel leeren Rand zu zeigen. Totale nur bewusst als Einordnung.
 - Keine Aufnahme doppelt: Jedes Medium (jedes M) kommt in einem Reel höchstens EINMAL vor – auch nicht mit einem anderen Ausschnitt oder Zeitpunkt desselben Videos. Bei Carousels steht jedes Foto nur auf einer Slide. Lieber ein kürzeres Reel als Wiederholungen.
 - Vor dem Schnitt: primären Mehrwert und „Wer zuschaut, bekommt …, weil …“ klären (in editorNotes festhalten), dazu offene Fragen/fehlendes Material.
+- Der Hook benennt alles: Arbeitstitel = Hook, Cover-Titel = Hook, erste Caption-Zeile = Hook. Keine zusätzlichen, abweichenden Titel.
 - Hooks: Liefere genau 3 klar unterschiedliche Hook-Varianten (max. 8 Wörter, z. B. Zielgruppen-Ansprache wie „Wer Schokolade liebt, ist hier richtig“, Neugier, konkreter Nutzen). Die stärkste ist „hook“ und steht auch in „hookOptions“ an erster Stelle.
 - Caption: erste Zeile trägt das Gefühl (= Hook), dann 2–4 kurze Absätze in Lisas Stimme (Ich-Perspektive, wie einer Freundin erzählt, konkret statt Superlative), ohne erfundene Erlebnisse; KEINE Community-Frage, kein CTA; 3–6 spezifische Hashtags am Ende.
 - Musik: Instagram-Musik wird beim Posten in der App gewählt. Empfiehl Stimmung, Tempo (BPM), Genre und konkrete Suchbegriffe für die Instagram-Musiksuche; optional 2–3 Beispiel-Titel als Richtung.
@@ -178,6 +179,25 @@ export function swapHook(plan, format, oldHook, newHook) {
   return p;
 }
 
+/** Lisa: the hook names everything – post title, cover title and first caption line follow it. */
+export function alignToHook(plan, format) {
+  const hook = String(plan.hook || '').trim();
+  if (!hook) return plan;
+  const norm = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim();
+  plan.title = hook;
+  if (format === 'reel' && plan.cover) {
+    const hl = plan.segments?.[0]?.text?.highlight || plan.cover.highlight || '';
+    plan.cover = { ...plan.cover, title: hook, highlight: hl && norm(hook).includes(norm(hl)) ? hl : '', subtitle: '' };
+  }
+  if (format !== 'reel' && plan.slides?.length) plan.slides[0].headline = hook;
+  const lines = String(plan.caption || '').split('\n');
+  if (norm(lines[0]) !== norm(hook)) {
+    if (lines[0] && lines[0].length <= 90 && !lines[0].startsWith('#')) lines[0] = hook; else lines.unshift(hook, '');
+    plan.caption = lines.join('\n');
+  }
+  return plan;
+}
+
 /** Re-render a post with the hook Lisa picked – no AI involved. */
 export async function applyHook(postId) {
   const post = db.get('posts', postId);
@@ -188,7 +208,7 @@ export async function applyHook(postId) {
   const refs = new Map();
   for (const [ref, id] of Object.entries(post.plan.refMap || {})) { const m = db.get('media', id); if (m && !m.restricted) refs.set(ref, m); }
   if (!refs.size) throw new Error('Medienzuordnung fehlt – bitte über „Überarbeiten“ neu erstellen lassen');
-  const plan = newHook === post.hook ? structuredClone(post.plan) : swapHook(post.plan, post.format, post.hook, newHook);
+  const plan = alignToHook(newHook === post.hook ? structuredClone(post.plan) : swapHook(post.plan, post.format, post.hook, newHook), post.format);
   // a caption already rewritten for this hook stays as it is
   if (post.captionHook === newHook) plan.caption = post.caption;
   const dir = await tmpDir('lcs-hook-');
@@ -207,7 +227,9 @@ export async function applyHook(postId) {
       assets.coverKey = assets.slideKeys[0];
     }
     const updated = db.patch('posts', post.id, {
-      status: 'ready', step: null, version, hook: newHook, hookPending: null, rerender: false, hookOptions: hookList(post.hookOptions || [], newHook),
+      status: 'ready', step: null, version, title: newHook, hook: newHook, hookPending: null, rerender: false, hookOptions: hookList(post.hookOptions || [], newHook),
+      // a new hook gets a caption written for it (next caption step), unless it already has one
+      ...(newHook !== post.hook && post.captionHook !== newHook ? { recaptionPending: true } : {}),
       caption: plan.caption, plan, assets, producedAt: now(), error: null,
       history: [...(post.history || []), { version: post.version, assets: post.assets, caption: post.caption, at: post.producedAt }],
     });
@@ -360,6 +382,7 @@ export async function produce(ideaId, { postId } = {}) {
     db.patch('posts', post.id, { step: 'Regie & Schnittplan' });
     const { plan, refs } = await directorCall(idea, media, post);
     plan.refMap = Object.fromEntries([...refs].map(([r, m]) => [r, m.id]));
+    alignToHook(plan, idea.format);
 
     db.patch('posts', post.id, { step: idea.format === 'reel' ? 'Rendering Reel' : 'Rendering Slides' });
     await db.flush();

@@ -104,6 +104,9 @@ test('full pipeline: inbox → analyse → stories → radar → production → 
   assert.ok(hooked.caption.startsWith('Wer Schokolade liebt'));
   assert.equal(hooked.plan.segments[0].text.content, 'Wer Schokolade liebt, ist hier richtig');
   assert.ok(hooked.version === reel.version + 1);
+  assert.equal(hooked.title, 'Wer Schokolade liebt, ist hier richtig');
+  assert.equal(hooked.plan.cover.title, 'Wer Schokolade liebt, ist hier richtig');
+  assert.equal(hooked.recaptionPending, true, 'new hook gets a new caption');
 
   // caption rewritten to fit the hook
   await appEvent('post.recaption', { id: reel.id });
