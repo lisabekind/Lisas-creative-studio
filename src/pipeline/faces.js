@@ -20,7 +20,7 @@ Erwachsene sind egal. Ein Hinterkopf, Haare, Hände oder der Körper eines Kinde
 
 async function render(m) {
   const pad = PADS[Math.min(m.mask.attempt, PADS.length) - 1];
-  const buf = await maskFaces(await storage.get(m.displayKey), m.mask.faces, { pad });
+  const buf = await maskFaces(await storage.get(m.displayKey), m.mask.faces || [], { pad, blur: m.noBlur ? [] : m.mask.blur || [] });
   const key = await storage.put(`media/${m.id}/masked-${m.mask.attempt}.jpg`, buf, 'image/jpeg');
   const thumb = await sharp(buf).resize({ width: 480, height: 480, fit: 'inside' }).jpeg({ quality: 78 }).toBuffer();
   const thumbKey = await storage.put(`media/${m.id}/masked-thumb.jpg`, thumb, 'image/jpeg');
@@ -44,13 +44,22 @@ async function check(m) {
   }
 }
 
+// posts that already use this photo get re-rendered (no AI) with the protected version
+function markPosts(mediaId) {
+  for (const p of db.find('posts', (x) => ['ready', 'approved'].includes(x.status) && (x.mediaIds || []).includes(mediaId))) db.patch('posts', p.id, { rerender: true });
+}
+
 /** One pass per run: render pending stickers, check rendered ones. */
 export async function coverChildFaces() {
   let done = 0, waiting = 0;
   for (const m of db.find('media', (x) => ['pending', 'check'].includes(x.mask?.state))) {
     try {
       if (m.mask.state === 'pending') await render(m);
-      await check(db.get('media', m.id));
+      const cur = db.get('media', m.id);
+      // only blurred strangers, no child: nothing to unlock, no extra check needed
+      if (!cur.mask.faces?.length) { db.patch('media', m.id, { masked: true, mask: { ...cur.mask, state: 'ok' } }); markPosts(m.id); done++; continue; }
+      await check(cur);
+      if (db.get('media', m.id).masked) markPosts(m.id);
       done++;
     } catch (e) {
       if (e.code === 'PENDING') waiting++;
@@ -62,9 +71,17 @@ export async function coverChildFaces() {
 
 /** Photos locked before face covering existed get analysed again (once). */
 export function reanalyzeOldChildPhotos() {
-  const old = db.find('media', (m) => m.kind === 'photo' && m.status === 'analyzed' && m.restrictedReason === 'Kind erkennbar' && !Array.isArray(m.analysis?.people?.childFaces));
+  const old = db.find('media', (m) => m.kind === 'photo' && m.status === 'analyzed' && !Array.isArray(m.analysis?.people?.otherFaces)
+    && (m.restrictedReason === 'Kind erkennbar' || m.analysis?.people?.adultFaceVisible || (m.analysis?.people?.count || 0) > 1));
   for (const m of old) db.patch('media', m.id, { status: 'ingested' });
   return old.length;
+}
+
+/** Lisa switches blurring of other people off/on for one photo. */
+export function setBlur(id, off) {
+  const m = db.get('media', id);
+  if (!m?.mask) return;
+  db.patch('media', id, { noBlur: !!off, mask: { ...m.mask, state: 'pending', attempt: 1 }, ...(m.mask.faces?.length ? { restricted: true, masked: false } : {}) });
 }
 
 /** Lisa picks another emoji in the app. */

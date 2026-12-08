@@ -12,7 +12,8 @@ import { recordFeedback } from './pipeline/learn.js';
 import { brandProfile, DEFAULT_BRAND_PROFILE } from './brand.js';
 import { subscribe } from './push.js';
 import { addUserMessage, clearChat } from './assistant.js';
-import { changeEmoji } from './pipeline/faces.js';
+import { changeEmoji, setBlur } from './pipeline/faces.js';
+import { moveMedia } from './pipeline/stories.js';
 import { EMOJI } from './media/mask.js';
 
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.heic': 'image/heic', '.heif': 'image/heif', '.webp': 'image/webp', '.mov': 'video/quicktime', '.mp4': 'video/mp4', '.m4v': 'video/mp4' };
@@ -98,6 +99,9 @@ const handlers = {
     db.patch('posts', p.id, { status: 'discarded', discardReason: e.reason || '', feedback: [...(p.feedback || []), { action: 'discard', comment: e.reason || '', at: e.at }] });
     logActivity('discard', `Verworfen: ${p.title}`, { postId: p.id });
   },
+  'media.blur'(e) {
+    setBlur(e.id, e.off);
+  },
   'media.emoji'(e) {
     if (EMOJI[e.emoji]) changeEmoji(e.id, e.emoji);
   },
@@ -110,6 +114,11 @@ const handlers = {
     const pending = hook === p.hook ? null : hook;
     if (pending) recordFeedback({ postId: p.id, action: 'hook', comment: `${e.custom ? 'Eigenen Hook geschrieben' : 'Anderen Hook-Vorschlag gewählt'}: „${hook}“ statt „${p.hook}“. Vorschläge waren: ${opts.map((o) => `„${o}“`).join(', ')}` });
     db.patch('posts', p.id, { hookOptions: opts, hookPending: pending, step: pending ? 'Hook wird eingebaut' : null, ...(pending && p.status === 'approved' ? { status: 'ready' } : {}), feedback: [...(p.feedback || []), { action: 'hook', comment: hook, custom: !!e.custom, at: e.at }] });
+  },
+  'post.recaption'(e) {
+    const p = db.get('posts', e.id);
+    if (!p || !['ready', 'approved'].includes(p.status)) return;
+    db.patch('posts', p.id, { recaptionPending: true, ...(p.status === 'approved' ? { status: 'ready' } : {}), step: p.step || 'Caption wird neu geschrieben' });
   },
   'post.posted'(e) {
     const p = db.get('posts', e.id);
@@ -172,6 +181,9 @@ const handlers = {
     const text = String(e.text || '').trim().slice(0, 3000);
     db.patch('media', m.id, { lisaNote: text || null });
     if (text && m.storyId && db.get('stories', m.storyId)) db.patch('stories', m.storyId, { needsNaming: true });
+  },
+  'media.story'(e) {
+    moveMedia(e.id, e.storyId, e.title);
   },
   'story.rename'(e) {
     const s = db.get('stories', e.id);

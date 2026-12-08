@@ -5,18 +5,11 @@ import { BRAND } from '../brand.js';
 import { svgDoc, textBlock, fit, wrap, renderSvg, WIDTH, COLORS as C } from './typography.js';
 
 const W = 1080, H = 1350, M = 80;
+import { focusCrop } from './reel.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-async function photo(file, w, h, fx = 0.5, fy = 0.5) {
-  const img = sharp(file).rotate();
-  const meta = await img.metadata();
-  const swap = meta.orientation >= 5;
-  const iw = swap ? meta.height : meta.width, ih = swap ? meta.width : meta.height;
-  const scale = Math.max(w / iw, h / ih);
-  const sw = Math.round(iw * scale), sh = Math.round(ih * scale);
-  const left = Math.round((sw - w) * clamp(fx, 0, 1));
-  const top = Math.round((sh - h) * clamp(fy, 0, 1));
-  return sharp(file).rotate().resize(sw, sh).extract({ left, top, width: w, height: h }).modulate({ saturation: 1.03 }).toBuffer();
+async function photo(file, w, h, fx = 0.5, fy = 0.5, zoom = 1) {
+  return sharp(await focusCrop(file, w, h, clamp(fx, 0, 1), clamp(fy, 0, 1), zoom)).modulate({ saturation: 1.03 }).toBuffer();
 }
 
 const pageMark = (i, n, fill) => (n > 1 ? textBlock({ lines: [`${String(i + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}`], x: W - M, y: 92, size: 24, family: 'Manrope', weight: 800, fill, anchor: 'end', letterSpacing: 3 }) : '');
@@ -29,7 +22,7 @@ async function slideImage(slide, i, n, files) {
 
   switch (slide.layout) {
     case 'cover': {
-      comps.push({ input: await photo(f[0], W, H, slide.focusX, slide.focusY), left: 0, top: 0 });
+      comps.push({ input: await photo(f[0], W, H, slide.focusX, slide.focusY, slide.zoom), left: 0, top: 0 });
       const { size, lines } = fit(slide.headline, { maxWidth: W - 2 * M, maxLines: 4, start: 110, min: 64 });
       const blockH = lines.length * size * 1.04;
       const y0 = H - 150 - blockH + size;
@@ -41,7 +34,7 @@ async function slideImage(slide, i, n, files) {
       break;
     }
     case 'photo': {
-      comps.push({ input: await photo(f[0], W, H, slide.focusX, slide.focusY), left: 0, top: 0 });
+      comps.push({ input: await photo(f[0], W, H, slide.focusX, slide.focusY, slide.zoom), left: 0, top: 0 });
       if (slide.kicker || slide.headline) {
         const label = (slide.kicker || slide.headline).toUpperCase();
         const lines = wrap(label, 28, W - 2 * M - 60, WIDTH.manropeCaps, 2);
@@ -56,7 +49,7 @@ async function slideImage(slide, i, n, files) {
     }
     case 'split': {
       const g = 12, ph = 960, pw = (W - g) / 2;
-      comps.push({ input: await photo(f[0], pw, ph, slide.focusX, slide.focusY), left: 0, top: 0 });
+      comps.push({ input: await photo(f[0], pw, ph, slide.focusX, slide.focusY, slide.zoom), left: 0, top: 0 });
       comps.push({ input: await photo(f[1] || f[0], pw, ph, 0.5, 0.5), left: pw + g, top: 0 });
       body += captionBand(slide, ph, i, n);
       break;
@@ -71,7 +64,7 @@ async function slideImage(slide, i, n, files) {
     }
     case 'photo-caption': {
       const ph = 980;
-      comps.push({ input: await photo(f[0], W, ph, slide.focusX, slide.focusY), left: 0, top: 0 });
+      comps.push({ input: await photo(f[0], W, ph, slide.focusX, slide.focusY, slide.zoom), left: 0, top: 0 });
       body += captionBand(slide, ph, i, n);
       break;
     }

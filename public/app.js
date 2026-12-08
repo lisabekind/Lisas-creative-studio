@@ -137,10 +137,12 @@ async function uploadFiles(files) {
       <p id="doneText" style="margin:0 auto;max-width:32ch"></p>
       <div id="doneErr" class="small" style="color:var(--raspberry);margin-top:10px;text-align:left"></div>
       <button class="btn primary block" id="upOk" style="margin-top:18px">Fertig</button>
+      <a class="btn ghost block" href="#/uploads" id="upList" style="margin-top:8px">Meine Uploads ansehen</a>
     </div>`, (el, close) => {
     attachDictation($('#upMic', el), $('#upNote', el), $('#upMicInfo', el));
     $('#upCancel', el).onclick = close;
     $('#upOk', el).onclick = () => { close(); route(); };
+    $('#upList', el).onclick = () => close();
     const start = async (list) => {
       const note = $('#upNote', el).value.trim();
       $('#upCompose', el).hidden = true; $('#upRun', el).hidden = false;
@@ -199,7 +201,7 @@ async function viewToday() {
       ${b?.shootIdea ? `<p class="small" style="margin-top:12px"><b style="color:var(--raspberry)">Motiv-Tipp:</b> ${h(b.shootIdea)}</p>` : ''}
     </section>
 
-    ${inbox.count ? `<section class="sec card row"><div style="width:40px;height:40px;border-radius:50%;background:var(--raspberry);color:#fff;display:grid;place-items:center;flex:none;font-size:20px">✓</div><div class="grow"><b>${inbox.count} ${inbox.count === 1 ? 'Datei' : 'Dateien'} angekommen</b><div class="small">Dein Team sichtet ${inbox.count === 1 ? 'sie' : 'sie'} beim nächsten Studio-Lauf${inbox.run?.schedule ? ` (${h(inbox.run.schedule)})` : ''}.</div></div></section>` : ''}
+    ${inbox.count ? `<section class="sec card row" onclick="location.hash='#/uploads'" style="cursor:pointer"><div style="width:40px;height:40px;border-radius:50%;background:var(--raspberry);color:#fff;display:grid;place-items:center;flex:none;font-size:20px">✓</div><div class="grow"><b>${inbox.count} ${inbox.count === 1 ? 'Datei' : 'Dateien'} angekommen</b><div class="small">Dein Team sichtet ${inbox.count === 1 ? 'sie' : 'sie'} beim nächsten Studio-Lauf${inbox.run?.schedule ? ` (${h(inbox.run.schedule)})` : ''}.</div></div></section>` : ''}
 
     ${empty && !inbox.count ? `<section class="sec card"><h3>Erste Schritte</h3><ol class="steps"><li>Richte den iPhone-Kurzbefehl ein (Mehr → Einstellungen → Medienimport). Dann kommen Fotos aus deinem Album „Studio“ automatisch an.</li><li>Oder tippe oben rechts auf <b>+</b> und wähle Fotos und Videos aus.</li><li>Aktiviere Benachrichtigungen, damit du hörst, wenn etwas fertig ist.</li></ol><button class="btn primary block" onclick="document.getElementById('fileInput').click()">Medien hinzufügen</button></section>` : ''}
 
@@ -327,8 +329,8 @@ async function viewPost(id) {
       ${p.error ? `<p class="small" style="color:var(--raspberry)">${h(p.error)}</p>` : ''}
     </section>
 
-    ${ready && p.hookPending ? `<p class="sec card small" style="margin-top:18px">Neuer Hook gewählt – die neue Version kommt mit dem nächsten Studio-Lauf. Danach kannst du freigeben.</p>` : ""}
-    ${ready && !p.hookPending ? `<div class="actions sec" style="margin-top:18px"><button class="btn primary" id="approve">Freigeben</button><button class="btn soft" id="revise">Überarbeiten</button><button class="btn ghost" id="discard">Verwerfen</button></div>` : ''}
+    ${ready && (p.hookPending || p.recaptionPending || p.rerender) ? `<p class="sec card small" style="margin-top:18px">${p.hookPending ? 'Neuer Hook gewählt' : p.recaptionPending ? 'Neue Caption angefragt' : 'Wird mit geschützten Gesichtern neu erstellt'} – die neue Version kommt mit dem nächsten Studio-Lauf. Danach kannst du freigeben.</p>` : ""}
+    ${ready && !p.hookPending && !p.recaptionPending && !p.rerender ? `<div class="actions sec" style="margin-top:18px"><button class="btn primary" id="approve">Freigeben</button><button class="btn soft" id="revise">Überarbeiten</button><button class="btn ghost" id="discard">Verwerfen</button></div>` : ''}
     ${approved ? `<section class="sec card stack" style="margin-top:18px"><span class="kicker">Veröffentlichen</span>
       <p class="small" style="margin:0">So geht’s: Caption kopieren, ${p.format === 'reel' ? 'Video' : 'Slides'} über „Sichern“ in deine Fotos legen und in Instagram posten. Dort kannst du auch die empfohlene Musik wählen.</p>
       <div class="actions two"><button class="btn primary" id="share">${p.format === 'reel' ? 'Video sichern' : `${p.slides.length} Slides sichern`}</button><button class="btn soft" id="copy">Caption kopieren</button></div>
@@ -337,7 +339,8 @@ async function viewPost(id) {
     ${p.status === 'published' && p.permalink ? `<a class="btn soft block sec" href="${h(p.permalink)}" target="_blank" rel="noopener">Auf Instagram ansehen</a>` : ''}
 
     ${hookSection(p)}
-    <section class="sec"><div class="sec-head"><span class="kicker">Caption</span>${ready ? '<button class="linkbtn" id="editCap">Bearbeiten</button>' : ''}</div><div class="caption-box" id="cap">${h(p.caption)}</div></section>
+    <section class="sec"><div class="sec-head"><span class="kicker">Caption</span>${ready && !p.recaptionPending ? '<button class="linkbtn" id="editCap">Bearbeiten</button>' : ''}</div><div class="caption-box" id="cap">${h(p.caption)}</div>
+      ${['ready', 'approved'].includes(p.status) ? (p.recaptionPending ? '<p class="small" style="margin-top:8px">✍️ Neue Caption passend zum Hook kommt mit dem nächsten Studio-Lauf.</p>' : `<button class="btn soft block" id="recap" style="margin-top:10px">↻ Caption passend zum Hook neu schreiben</button>`) : ''}</section>
     <section class="sec"><div class="sec-head"><span class="kicker">Musik</span></div>
       <p style="margin:0"><b>${h(p.music?.mood)}</b> · ${h(p.music?.genre)} · ${h(p.music?.bpm)} BPM</p>
       <p class="small">${h(p.music?.reason)}</p>
@@ -359,6 +362,7 @@ async function viewPost(id) {
   const pickHook = async (hook, custom) => {
     try { await api(`/api/posts/${p.id}/hook`, { method: 'PUT', body: { hook, custom } }); toast(hook === p.hook ? 'Bleibt so' : 'Gewählt – wird beim nächsten Studio-Lauf ins Video eingebaut'); viewPost(p.id); } catch (e) { toast(e.message); }
   };
+  $('#recap')?.addEventListener('click', async (e) => { e.currentTarget.disabled = true; try { await api(`/api/posts/${p.id}/recaption`, { body: {} }); toast('Kommt mit dem nächsten Studio-Lauf'); viewPost(p.id); } catch (err) { toast(err.message); e.currentTarget.disabled = false; } });
   document.querySelectorAll('[data-hook]').forEach((b) => b.addEventListener('click', () => pickHook(b.dataset.hook, false)));
   $('#ownHook')?.addEventListener('click', () => sheet(`<h2>Eigener Hook</h2><p class="small">Kurz und in 1–2 Sekunden lesbar, z. B. „Wer Schokolade liebt, ist hier richtig“.</p>
     <textarea id="c" maxlength="140" style="min-height:90px" placeholder="Dein Hook …"></textarea>
@@ -454,6 +458,8 @@ async function viewCalendar() {
 // ----- More -----
 function viewMore() {
   const items = [
+    ['#/uploads', 'Meine Uploads', 'Was angekommen ist – und was daraus verwendet wird'],
+    ['#/stories', 'Stories', 'Zusammengehörige Aufnahmen – selbst zuordnen'],
     ['#/library', 'Content Library', 'Alle Medien, automatisch verschlagwortet und gruppiert'],
     ['#/insights', 'Insights', 'Performance, Learnings und Wachstum'],
     ['#/ideas', 'Little Ideas', 'Spontane Gedanken und Sprachnotizen'],
@@ -462,6 +468,64 @@ function viewMore() {
   ];
   shell(`<section class="page-head"><div class="kicker">Studio</div><h1 style="margin-top:8px">Alles an <em>einem</em> Ort.</h1></section>
     <div class="menu sec">${items.map(([href, t, d]) => `<a href="${href}"><div><h3>${t}</h3><p>${d}</p></div>${I.chev}</a>`).join('')}</div>`);
+}
+
+// ----- Uploads -----
+const STATE_COLOR = { used: 'var(--raspberry)', free: 'var(--ink-3, #8a7a80)', locked: '#2B2024', work: 'var(--apricot)', error: '#b00020', excluded: '#8a7a80' };
+async function viewUploads(params) {
+  loading();
+  const d = await api('/api/uploads');
+  const filter = params.get('f') || 'all';
+  const F = { all: 'Alle', used: `Verwendet (${d.summary.used})`, free: `Ungenutzt (${d.summary.free})`, locked: `Gesperrt (${d.summary.locked})`, work: `In Arbeit (${d.summary.work})` };
+  const list = d.items.filter((i) => filter === 'all' || i.state === filter);
+  const byDay = {};
+  for (const i of list) (byDay[(i.uploadedAt || '').slice(0, 10)] ||= []).push(i);
+  shell(`
+    <section class="page-head"><div class="kicker">Meine Uploads</div><h1 style="margin-top:8px">${d.summary.total} <em>hochgeladen</em>.</h1>
+      <p class="small" style="margin:6px 0 0">${d.summary.used} verwendet · ${d.summary.free} noch frei · ${d.summary.locked} gesperrt${d.summary.work ? ` · ${d.summary.work} in Arbeit` : ''}</p></section>
+    <div class="chips" style="margin:14px 0">${Object.entries(F).map(([k, v]) => `<a class="chip ${k === filter ? 'rasp' : ''}" href="#/uploads?f=${k}" style="text-decoration:none">${v}</a>`).join('')}</div>
+    ${d.waiting.length && (filter === 'all' || filter === 'work') ? `<section class="sec card"><b>✓ ${d.waiting.length} ${d.waiting.length === 1 ? 'Datei' : 'Dateien'} angekommen</b><div class="small">Werden beim nächsten Studio-Lauf gesichtet${d.run?.schedule ? ` (${h(d.run.schedule)})` : ''}: ${d.waiting.slice(0, 6).map(h).join(', ')}${d.waiting.length > 6 ? ' …' : ''}</div></section>` : ''}
+    ${Object.entries(byDay).map(([day, items]) => `<section class="sec"><div class="sec-head"><span class="kicker">${day ? h(fmtDate(day, { weekday: 'long', day: 'numeric', month: 'long' })) : 'Früher'}</span><span class="small">${items.length}</span></div>
+      <div class="stack" style="gap:8px">${items.map((i) => `<button class="card row up-item" data-id="${i.id}" style="width:100%;text-align:left;gap:12px;padding:10px;cursor:pointer;border:0">
+        <div style="width:64px;height:64px;border-radius:10px;overflow:hidden;flex:none;background:var(--linen-2);position:relative">${i.thumb ? `<img src="${h(i.thumb)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ''}${i.kind === 'video' ? '<span class="badge" style="font-size:10px">Video</span>' : ''}</div>
+        <div class="grow" style="min-width:0"><div style="font-weight:600;color:${STATE_COLOR[i.state]}">${h(i.stateLabel)}</div>
+          <div class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i.usedIn.length ? i.usedIn.map((p) => `„${h(p.title)}“`).join(', ') : i.story ? `Story: ${h(i.story.title)}` : h(i.description || '')}</div>
+          ${i.usedIn.length && i.story ? `<div class="small" style="opacity:.75">Story: ${h(i.story.title)}</div>` : ''}${i.lisaNote ? '<div class="small">📝 mit deiner Notiz</div>' : ''}</div>${I.chev}</button>`).join('')}</div></section>`).join('') || '<div class="empty"><h3>Noch nichts hier</h3><p>Tippe oben rechts auf +, um Fotos und Videos hochzuladen.</p></div>'}
+  `, { back: '#/more' });
+  $$('.up-item').forEach((b) => { b.onclick = () => mediaSheet(b.dataset.id); });
+}
+
+// ----- Stories -----
+async function viewStories() {
+  loading();
+  const list = await api('/api/stories');
+  shell(`<section class="page-head"><div class="kicker">Stories</div><h1 style="margin-top:8px">${list.length} <em>Stories</em>.</h1><p class="small">Das Team gruppiert deine Aufnahmen automatisch. Passt etwas nicht, öffne das Foto oder Video und tippe bei „Story“ auf <b>Ändern</b>.</p></section>
+    <div class="stack sec" style="gap:10px">${list.map((s) => `<a class="card row" href="#/story/${s.id}" style="text-decoration:none;color:inherit;gap:12px">${mosaic(s.thumbs)}<div class="grow"><b style="font-family:var(--serif);font-weight:500;font-size:19px">${h(s.title)}</b><div class="small">${s.count} ${s.count === 1 ? 'Aufnahme' : 'Aufnahmen'}${s.start ? ` · ${h(fmtShort(s.start))}` : ''}${s.place ? ` · ${h(s.place)}` : ''}</div></div>${I.chev}</a>`).join('')}</div>`, { back: '#/more' });
+}
+
+async function viewStory(id) {
+  loading();
+  const s = await api(`/api/stories/${id}`);
+  shell(`<section class="page-head"><div class="kicker">Story</div><h1 style="margin-top:8px">${h(s.title || 'Neue Story')}</h1><p class="small">${s.media.length} Aufnahmen${s.place ? ` · ${h(s.place)}` : ''} · <button class="linkbtn" id="ren">Umbenennen</button></p></section>
+    ${s.ideas.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Daraus entsteht</span></div><div class="chips">${s.ideas.map((i) => `<a class="chip ${i.postId ? 'rasp' : ''}" style="text-decoration:none" href="${i.postId ? `#/post/${i.postId}` : '#/radar'}">${h(i.title)}</a>`).join('')}</div></section>` : ''}
+    <section class="sec"><div class="grid3">${s.media.map((m) => `<button class="tile${m.restricted || m.excluded ? ' dim' : ''}" data-id="${m.id}">${m.thumb ? `<img loading="lazy" src="${h(m.thumb)}" alt="">` : ''}${m.kind === 'video' ? `<span class="badge">${m.duration ? `${Math.round(m.duration)} s` : 'Video'}</span>` : ''}${m.restricted ? '<span class="lock">gesperrt</span>' : m.usedIn ? '<span class="lock" style="background:rgba(173,31,85,.8)">verwendet</span>' : ''}</button>`).join('')}</div>
+    <p class="small" style="margin-top:10px">Etwas gehört nicht hierher? Antippen → „Story ändern“.</p></section>`, { back: '#/stories' });
+  $$('.tile[data-id]').forEach((t) => { t.onclick = () => mediaSheet(t.dataset.id); });
+  $('#ren').onclick = () => sheet(`<h2>Story umbenennen</h2><input id="t" value="${h(s.title || '')}" style="margin-top:12px"><button class="btn primary block" id="ok" style="margin-top:12px">Speichern</button>`, (el, close) => {
+    $('#ok', el).onclick = async () => { await api(`/api/stories/${id}`, { method: 'PATCH', body: { title: $('#t', el).value } }); close(); toast('Gespeichert'); viewStory(id); };
+  });
+}
+
+async function storyPicker(mediaId, currentId, done) {
+  const list = await api('/api/stories');
+  sheet(`<h2>Zu welcher Story gehört das?</h2>
+    <div class="stack" style="gap:8px;margin-top:12px;max-height:50vh;overflow:auto">${list.map((s) => `<button class="card row" data-sid="${s.id}" style="width:100%;text-align:left;gap:10px;border:2px solid ${s.id === currentId ? 'var(--raspberry)' : 'transparent'};cursor:pointer">${mosaic(s.thumbs)}<div class="grow"><b>${h(s.title)}</b><div class="small">${s.count} Aufnahmen${s.start ? ` · ${h(fmtShort(s.start))}` : ''}</div></div>${s.id === currentId ? '✓' : ''}</button>`).join('')}</div>
+    <label class="field" style="margin-top:14px"><span>Oder neue Story</span><input id="nt" placeholder="z. B. Schoko-Hotel"></label>
+    <button class="btn soft block" id="new" style="margin-top:8px">Neue Story anlegen</button>`, (el, close) => {
+    const move = async (storyId, title) => { try { await api(`/api/media/${mediaId}/story`, { method: 'PUT', body: { storyId, title } }); close(); toast('Zugeordnet – das Team berücksichtigt es ab dem nächsten Studio-Lauf'); done?.(); } catch (e) { toast(e.message); } };
+    el.querySelectorAll('[data-sid]').forEach((b) => b.addEventListener('click', () => move(b.dataset.sid)));
+    $('#new', el).onclick = () => move('new', $('#nt', el).value);
+  });
 }
 
 // ----- Library -----
@@ -476,7 +540,7 @@ async function viewLibrary(params) {
     <form id="sf" style="margin:12px 0"><input type="search" id="q" placeholder="Suchen: Weihnachtsmarkt, Lampe, Salzburg …" value="${h(q)}"></form>
     <div class="chips" style="margin-bottom:16px">${Object.entries(filters).map(([k, v]) => `<a class="chip ${k === filter ? 'rasp' : ''}" href="#/library?filter=${k}" style="text-decoration:none">${v}</a>`).join('')}</div>
     ${d.stories?.length && filter === 'all' && !q ? `<section><div class="sec-head"><span class="kicker">Stories</span><span class="small">${d.stories.length}</span></div>
-      <div class="scroller">${d.stories.map((s) => `<a class="story-card" href="#/library?q=${encodeURIComponent(s.title)}">${mosaic(s.thumbs)}<div class="kicker muted" style="margin-top:8px">${h(fmtShort(s.date))} · ${s.count}${s.unused ? ` · ${s.unused} ungenutzt` : ''}</div><b style="font-family:var(--serif);font-weight:500">${h(s.title)}</b></a>`).join('')}</div></section>` : ''}
+      <div class="scroller">${d.stories.map((s) => `<a class="story-card" href="#/story/${s.id}">${mosaic(s.thumbs)}<div class="kicker muted" style="margin-top:8px">${h(fmtShort(s.date))} · ${s.count}${s.unused ? ` · ${s.unused} ungenutzt` : ''}</div><b style="font-family:var(--serif);font-weight:500">${h(s.title)}</b></a>`).join('')}</div></section>` : ''}
     <section class="sec">${d.items.length ? `<div class="grid3">${d.items.map((m) => `<button class="tile${m.restricted || m.excluded ? ' dim' : ''}" data-id="${m.id}">${m.thumb ? `<img loading="lazy" src="${h(m.thumb)}" alt="">` : ''}${m.kind === 'video' ? `<span class="badge">${m.duration ? `${Math.round(m.duration)} s` : 'Video'}</span>` : m.status !== 'analyzed' ? `<span class="badge">${m.status === 'error' ? 'Fehler' : 'wird analysiert'}</span>` : ''}${m.restricted ? '<span class="lock">gesperrt</span>' : m.used ? '<span class="lock" style="background:rgba(173,31,85,.8)">verwendet</span>' : ''}</button>`).join('')}</div>` : '<div class="empty"><h3>Nichts gefunden</h3></div>'}</section>`);
   $('#sf').onsubmit = (e) => { e.preventDefault(); location.hash = `#/library?filter=${filter}&q=${encodeURIComponent($('#q').value)}`; };
   $$('.tile[data-id]').forEach((t) => { t.onclick = () => mediaSheet(t.dataset.id); });
@@ -493,6 +557,8 @@ async function mediaSheet(id) {
     ${a.quality ? `<dl class="facts"><div><dt>Qualität</dt><dd>${meter(a.quality)}</dd></div><div><dt>Content-Potenzial</dt><dd>${meter(a.contentPotential)}</dd></div>${a.videoMoments?.length ? `<div><dt>Starke Momente</dt><dd>${a.videoMoments.map((v) => `${v.t}s – ${h(v.description)}`).join('<br>')}</dd></div>` : ''}</dl>` : ''}
     <label class="field" style="margin-top:14px"><span>Deine Notiz fürs Team</span><textarea id="mNote" placeholder="Wo war das, was war besonders?" style="min-height:80px">${h(m.lisaNote)}</textarea></label>
     <div class="row" style="margin-top:6px"><button class="rec" id="mMic" type="button" aria-label="Diktieren">${I.mic}</button><span class="small grow" id="mMicInfo"></span><button class="btn soft sm" id="mSave">Notiz speichern</button></div>
+    <div class="card row" style="margin-top:14px"><div class="grow"><span class="kicker muted">Story</span><div><b>${h(m.story?.title || (m.status === 'analyzed' ? 'Noch keiner Story zugeordnet' : 'Wird nach der Sichtung zugeordnet'))}</b>${m.storyLocked ? ' <span class="small">· von dir zugeordnet</span>' : ''}</div></div><button class="btn soft sm" id="mStory">Ändern</button></div>
+    ${m.blurCount ? `<div class="card row" style="margin-top:10px"><div class="grow"><b>${m.blurCount} ${m.blurCount === 1 ? 'Person' : 'Personen'} weichgezeichnet</b><div class="small">${m.noBlur ? 'Weichzeichnen ist für dieses Foto aus.' : 'Fremde Gesichter werden unscharf gemacht.'}</div></div><button class="btn soft sm" id="mBlur">${m.noBlur ? 'Wieder an' : 'Ausschalten'}</button></div>` : ''}
     ${m.faceCount ? `<section class="card" style="margin-top:14px"><b>Levi geschützt</b>
       <p class="small" style="margin:6px 0 10px">${{ ok: `${m.faceCount === 1 ? 'Das Gesicht ist' : 'Die Gesichter sind'} mit ${EMOJI[m.maskEmoji] || '⭐'} abgedeckt und geprüft. Nur diese Version wird verwendet.`, pending: `Wird beim nächsten Studio-Lauf mit ${EMOJI[m.maskEmoji] || '⭐'} abgedeckt und danach geprüft.`, check: 'Abgedeckt – die Kontrolle läuft beim nächsten Studio-Lauf.', failed: 'Das Abdecken hat nicht sicher geklappt – das Foto bleibt gesperrt.' }[m.maskState] || ''}</p>
       ${m.masked && m.maskState === 'ok' ? `<img src="${h(m.masked)}" alt="" style="border-radius:12px;max-height:40vh;margin:0 auto 10px">` : ''}
@@ -505,6 +571,8 @@ async function mediaSheet(id) {
     </div>`, (el, close) => {
     $('#rel', el)?.addEventListener('click', async () => { try { await api(`/api/media/${id}`, { method: 'PATCH', body: { released: !m.released } }); close(); route(); } catch (e) { toast(e.message); } });
     attachDictation($('#mMic', el), $('#mNote', el), $('#mMicInfo', el));
+    $('#mStory', el).onclick = () => storyPicker(id, m.story?.id, () => { close(); route(); });
+    $('#mBlur', el)?.addEventListener('click', async () => { try { await api(`/api/media/${id}/blur`, { method: 'PUT', body: { off: !m.noBlur } }); close(); toast(m.noBlur ? 'Wird wieder weichgezeichnet' : 'Wird beim nächsten Studio-Lauf ohne Weichzeichnen erstellt'); } catch (e) { toast(e.message); } });
     $('#emo', el)?.addEventListener('click', () => sheet(`<h2>Emoji für Levi</h2><p class="small">Wird beim nächsten Studio-Lauf neu aufgeklebt und geprüft.</p>
       <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px">${Object.entries(EMOJI).map(([k, v]) => `<button data-emo="${k}" style="font-size:30px;padding:8px 0;border:0;border-radius:12px;background:${k === m.maskEmoji ? 'var(--peach,#E9B796)' : 'transparent'}">${v}</button>`).join('')}</div>`, (el2, close2) => {
       el2.querySelectorAll('[data-emo]').forEach((b) => b.addEventListener('click', async () => { try { await api(`/api/media/${id}/emoji`, { method: 'PUT', body: { emoji: b.dataset.emo } }); close2(); close(); toast(`${b.textContent} kommt beim nächsten Studio-Lauf drauf`); } catch (e) { toast(e.message); } }));
@@ -762,6 +830,9 @@ async function route() {
       case 'calendar': return await viewCalendar();
       case 'more': return viewMore();
       case 'library': return await viewLibrary(params);
+      case 'uploads': return await viewUploads(params);
+      case 'stories': return await viewStories();
+      case 'story': return await viewStory(parts[1]);
       case 'insights': return await viewInsights();
       case 'ideas': return await viewIdeas();
       case 'assistant': return await viewAssistant();

@@ -206,3 +206,11 @@ ol.steps li { margin: 6px 0; }
   .grid3 { grid-template-columns: repeat(4, 1fr); margin: 0; border-radius: 12px; overflow: hidden; }
   dl.facts { grid-template-columns: 1fr 1fr; }
 }
+
+/* compact list rows (uploads, stories, story picker) */
+.card.row > svg { width: 18px; height: 18px; flex: none; opacity: .5; }
+.card.row > .mosaic { width: 76px; height: 76px; aspect-ratio: auto; flex: none; grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.card.row > .mosaic img:not(:first-child) { display: none; }
+.card.row > .mosaic img:first-child { grid-row: auto; }
+.card.row > .grow { min-width: 0; }
+.up-item { color: inherit; font: inherit; }

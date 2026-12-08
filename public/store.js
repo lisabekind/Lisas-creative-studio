@@ -43,6 +43,9 @@ const localApply = {
   'post.revise': (e) => patch('posts', e.id, { status: 'revising', revisionRequest: e.comment, step: 'Wartet auf den nächsten Studio-Lauf' }),
   'post.discard': (e) => patch('posts', e.id, { status: 'discarded' }),
   'media.emoji': (e) => { const m = get('media', e.id); if (m?.mask) patch('media', e.id, { restricted: true, masked: false, restrictedReason: 'Kind erkennbar – Gesicht wird mit Emoji abgedeckt', mask: { ...m.mask, state: 'pending', faces: m.mask.faces.map((f) => ({ ...f, emoji: e.emoji })) } }); },
+  'media.story': (e) => { const m = get('media', e.id); if (!m) return; const old = m.storyId && get('stories', m.storyId); if (old) patch('stories', old.id, { mediaIds: old.mediaIds.filter((x) => x !== e.id) }); let t = e.storyId && e.storyId !== 'new' && get('stories', e.storyId); if (!t) t = put('stories', { id: `tmp_s_${e.at}`, mediaIds: [], title: e.title || 'Neue Story', start: m.takenAt, end: m.takenAt }); patch('stories', t.id, { mediaIds: [...new Set([...t.mediaIds, e.id])] }); patch('media', e.id, { storyId: t.id, storyLocked: true }); },
+  'media.blur': (e) => { const m = get('media', e.id); if (m?.mask) patch('media', e.id, { noBlur: !!e.off, mask: { ...m.mask, state: 'pending' } }); },
+  'post.recaption': (e) => { const p = get('posts', e.id); if (p) patch('posts', e.id, { recaptionPending: true, ...(p.status === 'approved' ? { status: 'ready' } : {}) }); },
   'post.hook': (e) => { const p = get('posts', e.id); if (!p) return; const opts = [...(p.hookOptions || [p.hook]).filter(Boolean)]; if (!opts.some((o) => o.toLowerCase() === e.hook.toLowerCase())) opts.push(e.hook); const pend = e.hook === p.hook ? null : e.hook; patch('posts', e.id, { hookOptions: opts, hookPending: pend, step: pend ? 'Hook wird eingebaut' : null, ...(pend && p.status === 'approved' ? { status: 'ready' } : {}) }); },
   'post.posted': (e) => patch('posts', e.id, { status: 'published', publishedManually: true, publishedAt: e.at, permalink: e.permalink || null }),
   'idea.plan': (e) => { const i = get('ideas', e.id); if (i) patch('ideas', e.id, { status: 'planned', plannedDate: e.date || i.recommendedDate, plannedTime: e.time || i.recommendedTime || '18:30' }); },
@@ -100,7 +103,7 @@ const mediaCard = (m) => m && ({
   id: m.id, kind: m.kind, thumb: thumb(m), display: blobUrl(m.displayKey), original: m.kind === 'video' ? blobUrl(m.originalKey) : null,
   takenAt: m.takenAt, duration: m.duration, status: m.status, description: m.analysis?.description, tags: m.analysis?.tags || [],
   quality: m.analysis?.quality, potential: m.analysis?.contentPotential, storyId: m.storyId, restricted: !!m.restricted && !m.released,
-  restrictedReason: m.restrictedReason, released: !!m.released, masked: m.maskedKey ? blobUrl(m.maskedKey) : null, maskState: m.mask?.state || null, maskEmoji: m.mask?.faces?.[0]?.emoji || null, faceCount: m.mask?.faces?.length || 0, excluded: !!m.excluded, used: m.usedInPosts?.length || 0, error: m.error || null, lisaNote: m.lisaNote || '',
+  restrictedReason: m.restrictedReason, released: !!m.released, blurCount: m.mask?.blur?.length || 0, noBlur: !!m.noBlur, storyLocked: !!m.storyLocked, masked: m.maskedKey ? blobUrl(m.maskedKey) : null, maskState: m.mask?.state || null, maskEmoji: m.mask?.faces?.[0]?.emoji || null, faceCount: m.mask?.faces?.length || 0, excluded: !!m.excluded, used: m.usedInPosts?.length || 0, error: m.error || null, lisaNote: m.lisaNote || '',
 });
 function ideaCard(i) {
   const stories = (i.storyIds || []).map((id) => get('stories', id)).filter(Boolean);
@@ -234,6 +237,47 @@ const routes = [
     return mediaCard(get('media', id));
   }],
   ['PUT', /^\/api\/media\/([^/]+)\/note$/, async (q, b, [, id]) => { await send('media.note', { id, text: String(b.text || '').slice(0, 3000) }); }],
+  ['GET', /^\/api\/uploads$/, async () => {
+    let waiting = [];
+    try { waiting = (await gh.listDir('inbox')).filter((f) => f.type !== 'dir' && !f.name.startsWith('.') && !f.name.endsWith('.context.json')).map((f) => f.name.replace(/^\d{8,}[-_]([0-9a-f]{4}-)?/, '')); } catch { /* offline */ }
+    const posts = find('posts', (p) => p.status !== 'discarded');
+    const items = all('media').sort((a, b) => ((a.uploadedAt || a.createdAt || '') < (b.uploadedAt || b.createdAt || '') ? 1 : -1)).map((m) => {
+      const usedIn = posts.filter((p) => (p.mediaIds || []).includes(m.id)).map((p) => ({ id: p.id, title: p.title, status: p.status }));
+      const s = m.storyId && get('stories', m.storyId);
+      const state = m.excluded ? ['excluded', 'Nie verwenden']
+        : ['new', 'ingested'].includes(m.status) ? ['work', 'Wird gesichtet']
+          : m.status === 'error' ? ['error', 'Fehler']
+            : m.restricted && !m.released ? ['locked', m.mask?.state === 'pending' || m.mask?.state === 'check' ? 'Levi wird geschützt' : `Gesperrt: ${m.restrictedReason || 'Datenschutz'}`]
+              : usedIn.length ? ['used', usedIn.some((p) => p.status === 'published') ? 'Veröffentlicht' : 'Im Beitrag'] : ['free', 'Noch nicht verwendet'];
+      return { ...mediaCard(m), uploadedAt: m.uploadedAt || m.createdAt, story: s ? { id: s.id, title: s.title || 'Neue Story' } : null, usedIn, state: state[0], stateLabel: state[1] };
+    });
+    const count = (k) => items.filter((i) => i.state === k).length;
+    return { waiting, items, summary: { total: items.length, used: count('used'), free: count('free'), locked: count('locked'), work: count('work') + waiting.length }, run: studioRun() };
+  }],
+  ['GET', /^\/api\/stories$/, () => find('stories', (s) => s.mediaIds?.length).sort((a, b) => ((a.end || '') < (b.end || '') ? 1 : -1)).map((s) => {
+    const ms = s.mediaIds.map((id) => get('media', id)).filter(Boolean);
+    return { id: s.id, title: s.title || 'Neue Story', place: s.place || '', start: s.start, end: s.end, count: ms.length, thumbs: ms.filter((m) => !m.restricted || m.masked).slice(0, 4).map(thumb) };
+  })],
+  ['GET', /^\/api\/stories\/([^/]+)$/, (q, b, [, id]) => {
+    const s = get('stories', id);
+    if (!s) throw err('Nicht gefunden', 404);
+    const posts = find('posts', (p) => p.status !== 'discarded');
+    return { ...s, media: s.mediaIds.map((x) => get('media', x)).filter(Boolean).map((m) => ({ ...mediaCard(m), usedIn: posts.filter((p) => (p.mediaIds || []).includes(m.id)).length })),
+      ideas: find('ideas', (i) => (i.storyIds || []).includes(id) && i.status !== 'discarded').map((i) => ({ id: i.id, title: i.title, status: i.status, postId: i.postId || null })) };
+  }],
+  ['PUT', /^\/api\/media\/([^/]+)\/story$/, async (q, b, [, id]) => {
+    if (!get('media', id)) throw err('Nicht gefunden', 404);
+    if (b.storyId === 'new' && !String(b.title || '').trim()) throw err('Bitte einen Namen für die neue Story eingeben');
+    await send('media.story', { id, storyId: b.storyId, title: String(b.title || '').trim().slice(0, 120) || undefined });
+    return mediaCard(get('media', id));
+  }],
+  ['PUT', /^\/api\/media\/([^/]+)\/blur$/, async (q, b, [, id]) => { await send('media.blur', { id, off: !!b.off }); return mediaCard(get('media', id)); }],
+  ['POST', /^\/api\/posts\/([^/]+)\/recaption$/, async (q, b, [, id]) => {
+    const p = get('posts', id);
+    if (!p || !['ready', 'approved'].includes(p.status)) throw err('Nur bei fertigen Beiträgen möglich', 409);
+    await send('post.recaption', { id });
+    return postCard(get('posts', id));
+  }],
   ['GET', /^\/api\/inbox$/, async () => {
     const files = (await gh.listDir('inbox')).filter((f) => f.type !== 'dir' && !f.name.startsWith('.') && !f.name.endsWith('.context.json'));
     return { count: files.length, run: studioRun() };

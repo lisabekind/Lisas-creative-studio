@@ -27,6 +27,20 @@ function sameTheme(a, b) {
   return false;
 }
 
+const topicText = (s) => [s.title, s.theme, s.place, ...(s.tags || [])].join(' ');
+const mediaText = (m) => [m.analysis?.themeGuess, m.analysis?.placeGuess, m.analysis?.scene, m.lisaNote, ...(m.analysis?.tags || [])].join(' ');
+function sharedWords(a, b) {
+  const A = words(a), B = words(b);
+  let n = 0;
+  for (const w of A) if (B.has(w)) n++;
+  return n;
+}
+function sameTopic(s, m) {
+  const shared = sharedWords(topicText(s), mediaText(m));
+  if (s.gps && m.gps) return km(s.gps, m.gps) < 2 && shared >= 1;
+  return shared >= 2 && sharedWords(s.place, mediaText(m)) >= 1;
+}
+
 export function clusterMedia() {
   const unassigned = db.find('media', (m) => m.status === 'analyzed' && !m.storyId).sort((a, b) => t(a) - t(b));
   if (!unassigned.length) return 0;
@@ -38,6 +52,9 @@ export function clusterMedia() {
     let target = stories.find((s) => mt >= new Date(s.start).getTime() - GAP_MS && mt <= new Date(s.end).getTime() + GAP_MS
       && (!s.gps || !m.gps || km(s.gps, m.gps) < MAX_KM)
       && sameTheme(s.theme, m.analysis?.themeGuess));
+    // older material for a known topic (e.g. more Schoko-Hotel footage from another day):
+    // same place (GPS within 2 km, or the place named in the note/analysis) + shared theme word
+    if (!target) target = stories.find((s) => s.title && sameTopic(s, m));
     if (!target) {
       target = { id: newId('s_'), mediaIds: [], start: m.takenAt, end: m.takenAt, gps: m.gps || null, theme: m.analysis?.themeGuess || '', title: null, needsNaming: true, createdAt: now() };
       stories.push(target);
@@ -87,11 +104,43 @@ export async function nameStories(limit = 12) {
     const s = db.get('stories', r.id);
     if (!s) continue;
     const { id, ...rest } = r;
+    // titles Lisa set herself stay
+    if (s.renamedBy === 'lisa') { delete rest.title; if (s.place) delete rest.place; }
     db.patch('stories', id, { ...rest, needsNaming: false, namedAt: now() });
     if (!s.title) logActivity('story', `Neue Story erkannt: ${r.title} (${s.mediaIds.length} Medien)`, { storyId: id });
   }
   for (const s of pending) if (db.get('stories', s.id)?.needsNaming) db.patch('stories', s.id, { needsNaming: false });
   return res.stories?.length || 0;
+}
+
+function bounds(s) {
+  const ms = s.mediaIds.map((id) => db.get('media', id)).filter(Boolean);
+  if (!ms.length) return {};
+  const ts = ms.map((m) => m.takenAt).filter(Boolean).sort();
+  return { start: ts[0] || s.start, end: ts[ts.length - 1] || s.end };
+}
+
+/** Lisa moves a photo/video into another story (or a new one). */
+export function moveMedia(mediaId, storyId, title) {
+  const m = db.get('media', mediaId);
+  if (!m) return null;
+  let target = storyId && storyId !== 'new' ? db.get('stories', storyId) : null;
+  if (!target) {
+    target = db.put('stories', { id: newId('s_'), mediaIds: [], start: m.takenAt, end: m.takenAt, gps: m.gps || null, theme: m.analysis?.themeGuess || '',
+      title: title ? String(title).slice(0, 120) : null, renamedBy: title ? 'lisa' : null, needsNaming: true, createdAt: now() });
+  }
+  const old = m.storyId ? db.get('stories', m.storyId) : null;
+  if (old && old.id !== target.id) {
+    const rest = old.mediaIds.filter((id) => id !== mediaId);
+    const inUse = db.find('ideas', (i) => (i.storyIds || []).includes(old.id) && i.status !== 'discarded').length;
+    if (!rest.length && !inUse) db.del('stories', old.id);
+    else db.patch('stories', old.id, { mediaIds: rest, ...bounds({ ...old, mediaIds: rest }) });
+  }
+  const ids = [...new Set([...target.mediaIds, mediaId])];
+  db.patch('stories', target.id, { mediaIds: ids, ...bounds({ ...target, mediaIds: ids }), needsNaming: true, updatedByLisa: now() });
+  db.patch('media', mediaId, { storyId: target.id, storyLocked: true });
+  logActivity('story', `${m.kind === 'video' ? 'Video' : 'Foto'} von dir zugeordnet: ${target.title || 'neue Story'}`, { storyId: target.id });
+  return target.id;
 }
 
 export function storyMedia(story, { includeRestricted = false } = {}) {

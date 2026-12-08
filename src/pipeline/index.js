@@ -7,7 +7,7 @@ import { ingestMedia } from '../media/ingest.js';
 import { analyzeBatch } from './analyze.js';
 import { clusterMedia, nameStories } from './stories.js';
 import { shouldRunRadar, runRadar, planCalendar } from './radar.js';
-import { produce, nextToProduce, applyHook } from './produce.js';
+import { produce, nextToProduce, applyHook, rewriteCaption } from './produce.js';
 import { coverChildFaces, reanalyzeOldChildPhotos } from './faces.js';
 import { updateLearnings } from './learn.js';
 import { writeBriefing } from './briefing.js';
@@ -69,8 +69,16 @@ export async function tick({ only, newRun = false } = {}) {
 
   await step('hooks', async () => {
     const done = [];
-    for (const p of db.find('posts', (x) => x.hookPending && ['ready', 'approved'].includes(x.status))) { await applyHook(p.id); done.push(p.title); }
+    for (const p of db.find('posts', (x) => (x.hookPending || x.rerender) && ['ready', 'approved'].includes(x.status))) { await applyHook(p.id); done.push(p.title); }
     return done.length ? done : 'nichts fällig';
+  });
+
+  await step('captions', async () => {
+    let done = 0, waiting = 0;
+    for (const p of db.find('posts', (x) => x.recaptionPending && ['ready', 'approved'].includes(x.status))) {
+      try { await rewriteCaption(p.id); done++; } catch (e) { if (e.code === 'PENDING') waiting++; else throw e; }
+    }
+    return waiting ? `${done} fertig, ${waiting} warten auf Claude` : done;
   });
 
   await step('produce', async () => {

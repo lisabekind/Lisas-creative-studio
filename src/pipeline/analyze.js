@@ -21,6 +21,7 @@ Datenschutz (sehr wichtig):
 - Fotos mit Levi (oder anderen Kindern) dürfen nur verwendet werden, wenn jedes Kindergesicht mit einem Emoji-Sticker abgedeckt wird. Gib dafür bei Fotos für JEDES Kindergesicht – auch teilweise, seitlich, unscharf, im Hintergrund, in Spiegelungen oder auf Bildern im Bild – einen Rahmen in childFaces an: x, y = linke obere Ecke, w, h = Breite und Höhe, relativ (0–1) zum Bild. Rahmen großzügig: ganzes Gesicht mit Stirn, Kinn und Ohren.
 - Wähle pro Gesicht ein süßes, thematisch passendes Emoji aus der Liste: z. B. Pool/Schwimmbad → delfin, Meer/Strand → krabbe oder fisch, Schnee/Winter → schneemann, Advent/Weihnachten → tannenbaum oder lebkuchen, Wald → igel, Geburtstag → ballon, Essen → das passende Essen, Spielplatz → drachen, Zoo → das passende Tier.
 - Bei Videos bleibt childFaces leer (Videos mit erkennbarem Kind bleiben gesperrt).
+- Andere Personen werden weichgezeichnet: Gib bei Fotos in otherFaces einen Rahmen für jedes erkennbare Gesicht einer erwachsenen Person an, die NICHT Lisa ist (fremde Besucher, Passanten, Personal, Personen auf Polaroids/Fotos an der Wand). Lisa selbst (die Creatorin: Selfies, Spiegel-Selfies, die Frau mit Levi, oft im Mittelpunkt) nicht. Bei Videos bleibt otherFaces leer.
 - Markiere private Inhalte (isPrivate): Dokumente, Bildschirme mit persönlichen Daten, Adressen, Kennzeichen im Fokus, Nacktheit, Krankheit, erkennbare fremde Personen im Mittelpunkt, Screenshots von Chats.
 
 ${brandBrief()}`;
@@ -47,6 +48,7 @@ const ITEM = S.obj({
     childVisible: S.bool(),
     childIdentifiable: S.bool(),
     adultFaceVisible: S.bool(),
+    otherFaces: S.arr(S.obj({ x: S.num(), y: S.num(), w: S.num(), h: S.num() }), 'erkennbare Gesichter anderer Erwachsener (nicht Lisa) auf Fotos, sonst leer'),
     childFaces: S.arr(S.obj({ x: S.num('links, 0–1'), y: S.num('oben, 0–1'), w: S.num('Breite, 0–1'), h: S.num('Höhe, 0–1'), emoji: S.enum(EMOJI_NAMES) }), 'jedes Kindergesicht auf Fotos, sonst leer'),
   }),
   privacy: S.obj({ isPrivate: S.bool(), reason: S.str('leer, wenn nicht privat') }),
@@ -83,6 +85,7 @@ export async function analyzeBatch(batch) {
     // Children's faces on photos get covered with an emoji sticker (checked again afterwards);
     // until that check passes, the photo stays locked.
     const maskable = analysis.people.childIdentifiable && m.kind === 'photo' && faces.length && !analysis.privacy.isPrivate && !analysis.isScreenshot;
+    const blur = m.kind === 'photo' ? (analysis.people.otherFaces || []).filter((f) => f.w > 0 && f.h > 0) : [];
     db.patch('media', m.id, {
       status: 'analyzed', analyzedAt: now(), analysis,
       // Hard privacy gate: never used in productions unless Lisa explicitly releases it.
@@ -91,7 +94,7 @@ export async function analyzeBatch(batch) {
         : analysis.people.childIdentifiable ? (m.kind === 'video' ? 'Kind erkennbar (Video)' : 'Kind erkennbar')
           : analysis.privacy.isPrivate ? (analysis.privacy.reason || 'privat')
             : analysis.isScreenshot ? 'Screenshot' : null,
-      mask: maskable ? { state: 'pending', faces, attempt: 1 } : null,
+      mask: maskable || blur.length ? { state: 'pending', faces: maskable ? faces : [], blur, attempt: 1 } : null,
       maskedKey: null, masked: false,
     });
   }

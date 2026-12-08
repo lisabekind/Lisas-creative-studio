@@ -24,10 +24,11 @@ Handwerk:
 - Typografie sparsam: Hook am Anfang, danach höchstens wenige kurze Einblendungen, die echten Mehrwert geben (Ort, Schritt, Fakt). Kein Text auf jedem Clip.
 - Was Lisa selbst zu einem Medium notiert hat („Lisa sagt dazu“), ist echt und darf – in ihrer Stimme – in Caption und Einblendungen vorkommen.
 - Texte nur auf Basis des Materials, der Idee und von Lisas Notizen. KEINE erfundenen Erlebnisse, Gefühle, Zitate oder Fakten (Preise, Öffnungszeiten etc. nur wenn im Material sichtbar oder von Lisa genannt).
+- Bildausschnitt: Geh nah ran. Das Motiv (Tresen, Detail, Person) soll das Hochformat füllen – setze focusX/focusY genau aufs Motiv und nutze zoom (1.2–1.8 für Details und Fotos, 1.0–1.3 für Videos), statt viel leeren Rand zu zeigen. Totale nur bewusst als Einordnung.
 - Hooks: Liefere genau 3 klar unterschiedliche Hook-Varianten (max. 8 Wörter, z. B. Zielgruppen-Ansprache wie „Wer Schokolade liebt, ist hier richtig“, Neugier, konkreter Nutzen). Die stärkste ist „hook“ und steht auch in „hookOptions“ an erster Stelle.
 - Caption: Hook-Zeile, dann 2–5 kurze Absätze mit echtem Mehrwert, natürlich und persönlich im Ton, ohne erfundene Erlebnisse; keine erzwungene Community-Frage; 3–6 spezifische Hashtags am Ende.
 - Musik: Instagram-Musik wird beim Posten in der App gewählt. Empfiehl Stimmung, Tempo (BPM), Genre und konkrete Suchbegriffe für die Instagram-Musiksuche; optional 2–3 Beispiel-Titel als Richtung.
-- Datenschutz: Verwende nur die angebotenen Medien (sie sind bereits geprüft). Keine erkennbaren Kinder. Kindergesichter sind auf manchen Fotos mit Emoji-Stickern abgedeckt – das gehört so, nicht kommentieren oder wegschneiden. Nenne Lisas Sohn in öffentlichen Texten nie beim Namen.
+- Datenschutz: Verwende nur die angebotenen Medien (sie sind bereits geprüft). Keine erkennbaren Kinder. Kindergesichter sind auf manchen Fotos mit Emoji-Stickern abgedeckt – das gehört so, nicht kommentieren oder wegschneiden. Nenne Lisas Sohn in öffentlichen Texten nie beim Namen. Fremde Gesichter sind auf Fotos weichgezeichnet; in Videos geht das nicht – wähle dort Momente, in denen keine fremden Personen erkennbar im Mittelpunkt stehen.
 
 ${brandBrief()}
 
@@ -52,11 +53,12 @@ const REEL_SCHEMA = S.obj({
     motion: S.enum(['push-in', 'pull-out', 'pan-left', 'pan-right', 'pan-up', 'static']),
     focusX: S.num('0–1'),
     focusY: S.num('0–1'),
+    zoom: S.num('Bildausschnitt: 1 = ganzes Bild, 1.2–1.8 = näher ans Motiv (Fokuspunkt)'),
     text: TEXT,
     transition: S.enum(['cut', 'fade', 'dissolve', 'slide', 'zoom']),
     purpose: S.str('Aufgabe dieser Einstellung in der Dramaturgie'),
   })),
-  cover: S.obj({ mediaRef: S.str(), frameTime: S.num('Sekunde bei Video, sonst 0'), title: S.str('Cover-Titel, max. 6 Wörter'), subtitle: S.str('optional, sonst leer'), focusX: S.num(), focusY: S.num() }),
+  cover: S.obj({ mediaRef: S.str(), frameTime: S.num('Sekunde bei Video, sonst 0'), title: S.str('Cover-Titel, max. 6 Wörter'), subtitle: S.str('optional, sonst leer'), focusX: S.num(), focusY: S.num(), zoom: S.num('1–1.8') }),
   caption: S.str('vollständige Caption inkl. Hashtags am Ende'),
   music: S.obj({ mood: S.str(), bpm: S.str(), genre: S.str(), searchTerms: S.arr(S.str()), examples: S.arr(S.str()), reason: S.str() }),
   publish: S.obj({ date: S.str('YYYY-MM-DD'), time: S.str('HH:MM'), reason: S.str() }),
@@ -76,6 +78,7 @@ const CAROUSEL_SCHEMA = S.obj({
     tone: S.enum(['linen', 'raspberry']),
     focusX: S.num(),
     focusY: S.num(),
+    zoom: S.num("1 = ganzes Bild, 1.2–1.8 = näher ans Motiv"),
     purpose: S.str(),
   })),
   caption: S.str('vollständige Caption inkl. Hashtags am Ende'),
@@ -161,13 +164,16 @@ export function swapHook(plan, format, oldHook, newHook) {
 /** Re-render a post with the hook Lisa picked – no AI involved. */
 export async function applyHook(postId) {
   const post = db.get('posts', postId);
-  const newHook = post?.hookPending?.trim();
+  // also used to re-render a post whose photos got blurred/stickered later (rerender flag)
+  const newHook = post?.hookPending?.trim() || (post?.rerender ? post.hook : null);
   if (!newHook) return null;
-  if (newHook === post.hook) { db.patch('posts', postId, { hookPending: null, step: null }); return post; }
+  if (newHook === post.hook && !post.rerender) { db.patch('posts', postId, { hookPending: null, step: null }); return post; }
   const refs = new Map();
   for (const [ref, id] of Object.entries(post.plan.refMap || {})) { const m = db.get('media', id); if (m && !m.restricted) refs.set(ref, m); }
   if (!refs.size) throw new Error('Medienzuordnung fehlt – bitte über „Überarbeiten“ neu erstellen lassen');
-  const plan = swapHook(post.plan, post.format, post.hook, newHook);
+  const plan = newHook === post.hook ? structuredClone(post.plan) : swapHook(post.plan, post.format, post.hook, newHook);
+  // a caption already rewritten for this hook stays as it is
+  if (post.captionHook === newHook) plan.caption = post.caption;
   const dir = await tmpDir('lcs-hook-');
   try {
     const out = await renderPlan(post.format, plan, refs, dir);
@@ -184,19 +190,52 @@ export async function applyHook(postId) {
       assets.coverKey = assets.slideKeys[0];
     }
     const updated = db.patch('posts', post.id, {
-      status: 'ready', step: null, version, hook: newHook, hookPending: null, hookOptions: hookList(post.hookOptions || [], newHook),
+      status: 'ready', step: null, version, hook: newHook, hookPending: null, rerender: false, hookOptions: hookList(post.hookOptions || [], newHook),
       caption: plan.caption, plan, assets, producedAt: now(), error: null,
       history: [...(post.history || []), { version: post.version, assets: post.assets, caption: post.caption, at: post.producedAt }],
     });
-    logActivity('ready', `Neuer Hook eingebaut: ${post.title} – „${newHook}“`, { postId: post.id });
-    await notify({ title: 'Hook eingebaut', body: `${post.title}: „${newHook}“`, url: `./#/post/${post.id}` });
+    const hookChanged = newHook !== post.hook;
+    logActivity('ready', hookChanged ? `Neuer Hook eingebaut: ${post.title} – „${newHook}“` : `Neu gerendert (Personen geschützt): ${post.title}`, { postId: post.id });
+    await notify({ title: hookChanged ? 'Hook eingebaut' : 'Beitrag aktualisiert', body: hookChanged ? `${post.title}: „${newHook}“` : `${post.title}: Gesichter sind jetzt geschützt.`, url: `./#/post/${post.id}` });
     return updated;
   } catch (e) {
-    db.patch('posts', post.id, { hookPending: null, step: null, error: `Hook konnte nicht eingebaut werden: ${e.message.slice(0, 200)}` });
+    db.patch('posts', post.id, { hookPending: null, rerender: false, step: null, error: `Hook konnte nicht eingebaut werden: ${e.message.slice(0, 200)}` });
     throw e;
   } finally {
     await fsp.rm(dir, { recursive: true, force: true });
   }
+}
+
+const CAPTION_SCHEMA = S.obj({ caption: S.str('vollständige Caption inkl. Hashtags am Ende; erste Zeile = Hook') });
+
+/** Lisa asked for a caption that fits the (new) hook. */
+export async function rewriteCaption(postId) {
+  const post = db.get('posts', postId);
+  if (!post?.recaptionPending) return null;
+  const hook = post.hookPending || post.hook;
+  const idea = db.get('ideas', post.ideaId) || {};
+  const media = (post.mediaIds || []).map((id) => db.get('media', id)).filter(Boolean);
+  const res = await aiJson({
+    purpose: 'caption', key: `caption-${post.id}-v${post.version}-${Buffer.from(hook).toString('base64url').slice(0, 24)}`,
+    system: DIRECTOR(), schema: CAPTION_SCHEMA, effort: 'low',
+    content: `# Auftrag: Caption passend zum neuen Hook
+Lisa hat für diesen ${post.format === 'reel' ? 'Reel' : 'Carousel'} einen neuen Hook gewählt. Schreibe die Caption so neu, dass sie zu diesem Hook passt und ihn fortführt. Die erste Zeile ist genau der Hook.
+
+Hook: „${hook}“
+Titel: ${post.title}
+Konzept: ${post.concept || ''}
+Idee: ${idea.idea || ''} · Zielgruppe: ${idea.audience || ''} · Mehrwert: ${idea.value || ''}
+Material: ${media.map((m) => `${m.kind}: ${m.analysis?.description || ''}${m.lisaNote ? ` (Lisa sagt dazu: „${m.lisaNote.replace(/\s+/g, ' ').slice(0, 400)}“)` : ''}`).join(' | ')}
+
+Bisherige Caption (Fakten und Hashtags gern übernehmen, nichts erfinden):
+${post.caption}`,
+  });
+  const caption = String(res.caption || '').trim();
+  if (!caption) throw new Error('Leere Caption');
+  db.patch('posts', post.id, { caption, hashtags: caption.match(/#[\p{L}\p{N}_]+/gu) || [], recaptionPending: false, captionHook: hook, step: post.hookPending ? post.step : null });
+  logActivity('ready', `Neue Caption passend zum Hook: ${post.title}`, { postId: post.id });
+  if (!post.hookPending) await notify({ title: 'Neue Caption', body: `${post.title}: passend zu „${hook}“`, url: `./#/post/${post.id}` });
+  return caption;
 }
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(v) ? v : a));
@@ -228,7 +267,7 @@ async function renderPlan(format, plan, refs, dir) {
       segments.push({
         kind: m.kind, file: await localFile(m, dir, cache), mediaId: m.id,
         start, duration: m.kind === 'video' ? Math.min(duration, m.duration - start) : duration,
-        motion: s.motion, focusX: s.focusX, focusY: s.focusY, transition: s.transition,
+        motion: s.motion, focusX: s.focusX, focusY: s.focusY, zoom: s.zoom, transition: s.transition,
         text: s.text?.content && s.text.style !== 'none' ? s.text : null,
       });
     }
@@ -236,7 +275,7 @@ async function renderPlan(format, plan, refs, dir) {
     const cm = refs.get(plan.cover.mediaRef) || refs.get(plan.segments[0].mediaRef);
     const out = await renderReel({
       kicker: plan.kicker, segments,
-      cover: { kind: cm.kind, file: await localFile(cm, dir, cache), frameTime: plan.cover.frameTime, title: plan.cover.title, subtitle: plan.cover.subtitle, focusX: plan.cover.focusX, focusY: plan.cover.focusY },
+      cover: { kind: cm.kind, file: await localFile(cm, dir, cache), frameTime: plan.cover.frameTime, title: plan.cover.title, subtitle: plan.cover.subtitle, focusX: plan.cover.focusX, focusY: plan.cover.focusY, zoom: plan.cover.zoom },
     }, dir);
     return { ...out, mediaIds: [...new Set(segments.map((s) => s.mediaId))] };
   }

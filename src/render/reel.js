@@ -11,6 +11,19 @@ const W = 1080, H = 1920, FPS = 30;
 const X264 = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', '-r', String(FPS)];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+/** Cover-crop to w×h around a focus point, optionally closer (zoom > 1). */
+export async function focusCrop(file, w, h, fx = 0.5, fy = 0.5, zoom = 1) {
+  const img = sharp(file).rotate();
+  const meta = await img.metadata();
+  const swap = meta.orientation >= 5;
+  const iw = swap ? meta.height : meta.width, ih = swap ? meta.width : meta.height;
+  const scale = Math.max(w / iw, h / ih) * clamp(Number(zoom) || 1, 1, 1.8);
+  const sw = Math.round(iw * scale), sh = Math.round(ih * scale);
+  const left = Math.round(clamp(fx * sw - w / 2, 0, sw - w));
+  const top = Math.round(clamp(fy * sh - h / 2, 0, sh - h));
+  return sharp(file).rotate().resize(sw, sh).extract({ left, top, width: w, height: h }).toBuffer();
+}
+
 function zoompanExpr(motion, frames) {
   const z0 = 1.0, z1 = 1.12;
   const p = `(on/${Math.max(1, frames - 1)})`;
@@ -33,18 +46,21 @@ async function renderSegment(seg, i, dir) {
   const frames = Math.round(D * FPS);
   const fx = clamp(seg.focusX ?? 0.5, 0, 1).toFixed(3);
   const fy = clamp(seg.focusY ?? 0.45, 0, 1).toFixed(3);
+  // zoom > 1 = closer crop around the focus point (photos have 2160 px masters, videos ~1080p)
+  const zoom = clamp(Number(seg.zoom) || 1, 1, seg.kind === 'photo' ? 1.8 : 1.5);
+  const cx = (ow) => `'max(0,min(iw-${ow},iw*${fx}-${ow}/2))'`, cy = (oh) => `'max(0,min(ih-${oh},ih*${fy}-${oh}/2))'`;
   const inputs = [];
   let base;
   if (seg.kind === 'photo') {
     inputs.push('-i', seg.file);
     const z = zoompanExpr(seg.motion, frames);
     // Cover-crop at 2× resolution (smooth sub-pixel motion), then zoompan down to 1080×1920.
-    base = `[0:v]scale=${W * 2}:${H * 2}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2}:(iw-${W * 2})*${fx}:(ih-${H * 2})*${fy},setsar=1,`
+    base = `[0:v]scale=${Math.round(W * 2 * zoom)}:${Math.round(H * 2 * zoom)}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2}:${cx(W * 2)}:${cy(H * 2)},setsar=1,`
       + `zoompan=z='${z.z}':x='${z.x}':y='${z.y}':d=${frames}:s=${W}x${H}:fps=${FPS},format=yuv420p[base]`;
   } else {
     inputs.push('-ss', String(seg.start || 0), '-t', String(D), '-i', seg.file);
     const speed = seg.speed && seg.speed !== 1 ? `,setpts=PTS/${seg.speed}` : '';
-    base = `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}:(iw-${W})*${fx}:(ih-${H})*${fy},setsar=1${speed},fps=${FPS},trim=duration=${D},setpts=PTS-STARTPTS,format=yuv420p[base]`;
+    base = `[0:v]scale=${Math.round(W * zoom)}:${Math.round(H * zoom)}:force_original_aspect_ratio=increase,crop=${W}:${H}:${cx(W)}:${cy(H)},setsar=1${speed},fps=${FPS},trim=duration=${D},setpts=PTS-STARTPTS,format=yuv420p[base]`;
   }
   let filter = base;
   let last = '[base]';
@@ -115,8 +131,7 @@ export async function renderReel(plan, dir) {
     await ffmpeg(['-ss', String(c.frameTime || 0), '-i', c.file, '-frames:v', '1', '-q:v', '2', coverBase]);
   }
   const fx = clamp(c.focusX ?? 0.5, 0, 1), fy = clamp(c.focusY ?? 0.45, 0, 1);
-  const bg = await sharp(coverBase).rotate().resize(W, H, { fit: 'cover', position: fy < 0.35 ? 'north' : fy > 0.65 ? 'south' : fx < 0.35 ? 'west' : fx > 0.65 ? 'east' : 'centre' })
-    .modulate({ saturation: 1.04 }).toBuffer();
+  const bg = await sharp(await focusCrop(coverBase, W, H, fx, fy, c.zoom)).modulate({ saturation: 1.04 }).toBuffer();
   const cover = path.join(dir, 'cover.jpg');
   await sharp(bg).composite([{ input: await renderSvg(coverSvg({ title: c.title, subtitle: c.subtitle, kicker: plan.kicker })) }])
     .jpeg({ quality: 90, mozjpeg: true }).toFile(cover);

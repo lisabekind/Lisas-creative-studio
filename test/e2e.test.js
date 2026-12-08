@@ -71,11 +71,17 @@ test('full pipeline: inbox → analyse → stories → radar → production → 
   await fs.access(path.join(dataDir, photo.displayKey));
 
   // child face covered with an emoji sticker, checked, then usable
-  const masked = db.find('media', (m) => m.masked);
+  const masked = db.find('media', (m) => m.masked && m.mask.faces.length);
   assert.equal(masked.length, 1, 'child face covered');
   assert.equal(masked[0].restricted, false);
   assert.equal(masked[0].mask.state, 'ok');
   await fs.access(path.join(dataDir, masked[0].maskedKey));
+
+  // strangers blurred (no lock, no extra check)
+  const blurred = db.find('media', (m) => m.mask?.blur?.length);
+  assert.equal(blurred.length, 1, 'stranger face blurred');
+  assert.equal(blurred[0].masked, true);
+  assert.equal(blurred[0].restricted, false);
 
   const restricted = db.find('media', (m) => m.restricted);
   assert.equal(restricted.length, 1, 'identifiable child is held back');
@@ -98,6 +104,13 @@ test('full pipeline: inbox → analyse → stories → radar → production → 
   assert.ok(hooked.caption.startsWith('Wer Schokolade liebt'));
   assert.equal(hooked.plan.segments[0].text.content, 'Wer Schokolade liebt, ist hier richtig');
   assert.ok(hooked.version === reel.version + 1);
+
+  // caption rewritten to fit the hook
+  await appEvent('post.recaption', { id: reel.id });
+  await run({ only: ['captions'] });
+  const recap = db.get('posts', reel.id);
+  assert.ok(recap.caption.startsWith('Wer Schokolade liebt, ist hier richtig\n\nNeue Caption'), recap.caption);
+  assert.equal(recap.recaptionPending, false);
 
   // releasing a child photo is refused
   await appEvent('media.update', { id: restricted[0].id, released: true });
@@ -130,4 +143,11 @@ test('full pipeline: inbox → analyse → stories → radar → production → 
   const posts = JSON.parse(await fs.readFile(path.join(dataDir, 'db/posts.json'), 'utf8'));
   assert.ok(posts.some((p) => p.id === reel.id && p.status === 'published'));
   assert.ok(db.get('settings', 'lastTick'));
+
+  // Lisa moves a photo into a new story
+  await appEvent('media.story', { id: blurred[0].id, storyId: 'new', title: 'Schoko-Hotel' });
+  await applyEvents();
+  const moved = db.get('media', blurred[0].id);
+  assert.equal(db.get('stories', moved.storyId).title, 'Schoko-Hotel');
+  assert.equal(moved.storyLocked, true);
 });
