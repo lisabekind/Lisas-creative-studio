@@ -56,6 +56,7 @@ const rel = (d) => {
   return fmtDate(d, { day: 'numeric', month: 'short' });
 };
 const FORMAT = { reel: 'Reel', carousel: 'Carousel' };
+const EMOJI = {"delfin": "🐬", "wal": "🐳", "fisch": "🐠", "kugelfisch": "🐡", "krabbe": "🦀", "oktopus": "🐙", "schildkroete": "🐢", "robbe": "🦭", "pinguin": "🐧", "ente": "🦆", "frosch": "🐸", "welle": "🌊", "sonne": "🌞", "mond": "🌝", "stern": "🌟", "regenbogen": "🌈", "schneeflocke": "❄️", "schneemann": "⛄", "tannenbaum": "🎄", "geschenk": "🎁", "weihnachtsmann": "🎅", "lebkuchen": "🍪", "kuerbis": "🎃", "herbstblatt": "🍁", "pilz": "🍄", "blume": "🌸", "sonnenblume": "🌻", "tulpe": "🌷", "biene": "🐝", "schmetterling": "🦋", "marienkaefer": "🐞", "kueken": "🐥", "hase": "🐰", "baer": "🐻", "teddy": "🧸", "panda": "🐼", "koala": "🐨", "loewe": "🦁", "tiger": "🐯", "fuchs": "🦊", "hund": "🐶", "katze": "🐱", "schwein": "🐷", "affe": "🐵", "einhorn": "🦄", "igel": "🦔", "eichhoernchen": "🐿️", "schaf": "🐑", "kuh": "🐮", "pferd": "🐴", "dino": "🦕", "trex": "🦖", "ballon": "🎈", "fussball": "⚽", "drachen": "🪁", "rakete": "🚀", "zug": "🚂", "auto": "🚗", "boot": "⛵", "burg": "🏰", "karussell": "🎠", "riesenrad": "🎡", "donut": "🍩", "cupcake": "🧁", "eis": "🍦", "lolli": "🍭", "schokolade": "🍫", "brezel": "🥨", "pizza": "🍕", "erdbeere": "🍓", "orange": "🍊", "apfel": "🍎", "melone": "🍉", "popcorn": "🍿", "pfannkuchen": "🥞"};
 const STATUS = { suggested: 'Vorschlag', planned: 'Eingeplant', producing: 'In Produktion', ready: 'Bereit', approved: 'Freigegeben', discarded: 'Verworfen', in_making: 'In Arbeit', revising: 'Wird überarbeitet', published: 'Veröffentlicht', error: 'Fehler' };
 const meter = (n, max = 10) => `<span class="meter" aria-label="${n} von ${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? `on${n >= 8 ? ' hi' : ''}` : ''}"></i>`).join('')}</span>`;
 const mosaic = (thumbs) => (thumbs?.length ? `<div class="mosaic${thumbs.length < 3 ? ' one' : ''}">${thumbs.slice(0, thumbs.length < 3 ? 1 : 3).map((t) => `<img loading="lazy" src="${h(t)}" alt="">`).join('')}</div>` : '');
@@ -492,14 +493,22 @@ async function mediaSheet(id) {
     ${a.quality ? `<dl class="facts"><div><dt>Qualität</dt><dd>${meter(a.quality)}</dd></div><div><dt>Content-Potenzial</dt><dd>${meter(a.contentPotential)}</dd></div>${a.videoMoments?.length ? `<div><dt>Starke Momente</dt><dd>${a.videoMoments.map((v) => `${v.t}s – ${h(v.description)}`).join('<br>')}</dd></div>` : ''}</dl>` : ''}
     <label class="field" style="margin-top:14px"><span>Deine Notiz fürs Team</span><textarea id="mNote" placeholder="Wo war das, was war besonders?" style="min-height:80px">${h(m.lisaNote)}</textarea></label>
     <div class="row" style="margin-top:6px"><button class="rec" id="mMic" type="button" aria-label="Diktieren">${I.mic}</button><span class="small grow" id="mMicInfo"></span><button class="btn soft sm" id="mSave">Notiz speichern</button></div>
+    ${m.faceCount ? `<section class="card" style="margin-top:14px"><b>Levi geschützt</b>
+      <p class="small" style="margin:6px 0 10px">${{ ok: `${m.faceCount === 1 ? 'Das Gesicht ist' : 'Die Gesichter sind'} mit ${EMOJI[m.maskEmoji] || '⭐'} abgedeckt und geprüft. Nur diese Version wird verwendet.`, pending: `Wird beim nächsten Studio-Lauf mit ${EMOJI[m.maskEmoji] || '⭐'} abgedeckt und danach geprüft.`, check: 'Abgedeckt – die Kontrolle läuft beim nächsten Studio-Lauf.', failed: 'Das Abdecken hat nicht sicher geklappt – das Foto bleibt gesperrt.' }[m.maskState] || ''}</p>
+      ${m.masked && m.maskState === 'ok' ? `<img src="${h(m.masked)}" alt="" style="border-radius:12px;max-height:40vh;margin:0 auto 10px">` : ''}
+      <button class="btn soft block" id="emo">Anderes Emoji wählen</button></section>` : ''}
     ${m.restrictedReason ? `<p class="card small" style="margin-top:14px"><b>Datenschutz:</b> zurückgehalten – ${h(m.restrictedReason)}.${m.released ? ' Von dir freigegeben.' : ''}</p>` : ''}
     <div class="stack" style="margin-top:14px">
-      ${m.restrictedReason && m.restrictedReason !== 'Kind erkennbar' ? `<button class="btn soft block" id="rel">${m.released ? 'Wieder sperren' : 'Für Produktionen freigeben'}</button>` : ''}
+      ${m.restrictedReason && !m.restrictedReason.startsWith('Kind erkennbar') ? `<button class="btn soft block" id="rel">${m.released ? 'Wieder sperren' : 'Für Produktionen freigeben'}</button>` : ''}
       <button class="btn ghost block" id="exc">${m.excluded ? 'Wieder verwenden' : 'Nie verwenden'}</button>
       ${m.status === 'error' ? '<button class="btn soft block" id="retry">Erneut versuchen</button>' : ''}
     </div>`, (el, close) => {
     $('#rel', el)?.addEventListener('click', async () => { try { await api(`/api/media/${id}`, { method: 'PATCH', body: { released: !m.released } }); close(); route(); } catch (e) { toast(e.message); } });
     attachDictation($('#mMic', el), $('#mNote', el), $('#mMicInfo', el));
+    $('#emo', el)?.addEventListener('click', () => sheet(`<h2>Emoji für Levi</h2><p class="small">Wird beim nächsten Studio-Lauf neu aufgeklebt und geprüft.</p>
+      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px">${Object.entries(EMOJI).map(([k, v]) => `<button data-emo="${k}" style="font-size:30px;padding:8px 0;border:0;border-radius:12px;background:${k === m.maskEmoji ? 'var(--peach,#E9B796)' : 'transparent'}">${v}</button>`).join('')}</div>`, (el2, close2) => {
+      el2.querySelectorAll('[data-emo]').forEach((b) => b.addEventListener('click', async () => { try { await api(`/api/media/${id}/emoji`, { method: 'PUT', body: { emoji: b.dataset.emo } }); close2(); close(); toast(`${b.textContent} kommt beim nächsten Studio-Lauf drauf`); } catch (e) { toast(e.message); } }));
+    }));
     $('#mSave', el).onclick = async () => { try { await api(`/api/media/${id}/note`, { method: 'PUT', body: { text: $('#mNote', el).value } }); toast('Gespeichert – das Team nutzt es ab dem nächsten Studio-Lauf'); } catch (e) { toast(e.message); } };
     $('#exc', el).onclick = async () => { await api(`/api/media/${id}`, { method: 'PATCH', body: { excluded: !m.excluded } }); close(); route(); };
     $('#retry', el)?.addEventListener('click', async () => { await api(`/api/media/${id}`, { method: 'PATCH', body: { retry: true } }); close(); toast('Wird erneut verarbeitet'); });

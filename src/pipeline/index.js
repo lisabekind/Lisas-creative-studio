@@ -8,6 +8,7 @@ import { analyzeBatch } from './analyze.js';
 import { clusterMedia, nameStories } from './stories.js';
 import { shouldRunRadar, runRadar, planCalendar } from './radar.js';
 import { produce, nextToProduce, applyHook } from './produce.js';
+import { coverChildFaces, reanalyzeOldChildPhotos } from './faces.js';
 import { updateLearnings } from './learn.js';
 import { writeBriefing } from './briefing.js';
 import { answerChats } from '../assistant.js';
@@ -45,6 +46,8 @@ export async function tick({ only, newRun = false } = {}) {
     return n;
   });
 
+  await step('reanalyze', async () => reanalyzeOldChildPhotos());
+
   await step('analyze', async () => {
     let done = 0, waiting = 0;
     const queue = db.find('media', (m) => m.status === 'ingested');
@@ -58,6 +61,7 @@ export async function tick({ only, newRun = false } = {}) {
     return waiting ? `${done} fertig, ${waiting} Stapel warten auf Claude` : done;
   });
 
+  await step('faces', async () => coverChildFaces());
   await step('cluster', async () => clusterMedia());
   await step('stories', async () => nameStories());
   await step('radar', async () => (shouldRunRadar() ? runRadar() : 'nicht nötig'));

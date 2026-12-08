@@ -42,6 +42,7 @@ const localApply = {
   'post.approve': (e) => { const p = get('posts', e.id); if (p) patch('posts', e.id, { status: 'approved', approvedAt: e.at, caption: e.caption || p.caption }); },
   'post.revise': (e) => patch('posts', e.id, { status: 'revising', revisionRequest: e.comment, step: 'Wartet auf den nächsten Studio-Lauf' }),
   'post.discard': (e) => patch('posts', e.id, { status: 'discarded' }),
+  'media.emoji': (e) => { const m = get('media', e.id); if (m?.mask) patch('media', e.id, { restricted: true, masked: false, restrictedReason: 'Kind erkennbar – Gesicht wird mit Emoji abgedeckt', mask: { ...m.mask, state: 'pending', faces: m.mask.faces.map((f) => ({ ...f, emoji: e.emoji })) } }); },
   'post.hook': (e) => { const p = get('posts', e.id); if (!p) return; const opts = [...(p.hookOptions || [p.hook]).filter(Boolean)]; if (!opts.some((o) => o.toLowerCase() === e.hook.toLowerCase())) opts.push(e.hook); const pend = e.hook === p.hook ? null : e.hook; patch('posts', e.id, { hookOptions: opts, hookPending: pend, step: pend ? 'Hook wird eingebaut' : null, ...(pend && p.status === 'approved' ? { status: 'ready' } : {}) }); },
   'post.posted': (e) => patch('posts', e.id, { status: 'published', publishedManually: true, publishedAt: e.at, permalink: e.permalink || null }),
   'idea.plan': (e) => { const i = get('ideas', e.id); if (i) patch('ideas', e.id, { status: 'planned', plannedDate: e.date || i.recommendedDate, plannedTime: e.time || i.recommendedTime || '18:30' }); },
@@ -93,12 +94,13 @@ export async function load(force = false) {
 export const invalidate = () => { loadedAt = 0; };
 
 // ---------- view models (ported from the former server) ----------
-const thumb = (m) => blobUrl(m?.thumbKey);
+// photos with a covered child face show the sticker version everywhere
+const thumb = (m) => blobUrl(m?.masked && m.maskedThumbKey ? m.maskedThumbKey : m?.thumbKey);
 const mediaCard = (m) => m && ({
   id: m.id, kind: m.kind, thumb: thumb(m), display: blobUrl(m.displayKey), original: m.kind === 'video' ? blobUrl(m.originalKey) : null,
   takenAt: m.takenAt, duration: m.duration, status: m.status, description: m.analysis?.description, tags: m.analysis?.tags || [],
   quality: m.analysis?.quality, potential: m.analysis?.contentPotential, storyId: m.storyId, restricted: !!m.restricted && !m.released,
-  restrictedReason: m.restrictedReason, released: !!m.released, excluded: !!m.excluded, used: m.usedInPosts?.length || 0, error: m.error || null, lisaNote: m.lisaNote || '',
+  restrictedReason: m.restrictedReason, released: !!m.released, masked: m.maskedKey ? blobUrl(m.maskedKey) : null, maskState: m.mask?.state || null, maskEmoji: m.mask?.faces?.[0]?.emoji || null, faceCount: m.mask?.faces?.length || 0, excluded: !!m.excluded, used: m.usedInPosts?.length || 0, error: m.error || null, lisaNote: m.lisaNote || '',
 });
 function ideaCard(i) {
   const stories = (i.storyIds || []).map((id) => get('stories', id)).filter(Boolean);
@@ -174,6 +176,12 @@ const routes = [
     if (action === 'posted') payload.permalink = b.permalink || null;
     await send(`post.${action}`, payload);
     return postCard(get('posts', id));
+  }],
+  ['PUT', /^\/api\/media\/([^/]+)\/emoji$/, async (q, b, [, id]) => {
+    const m = get('media', id);
+    if (!m?.mask?.faces?.length) throw err('Bei diesem Foto gibt es nichts abzudecken', 409);
+    await send('media.emoji', { id, emoji: String(b.emoji || '') });
+    return mediaCard(get('media', id));
   }],
   ['PUT', /^\/api\/posts\/([^/]+)\/hook$/, async (q, b, [, id]) => {
     const p = get('posts', id);

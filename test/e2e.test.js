@@ -70,6 +70,13 @@ test('full pipeline: inbox → analyse → stories → radar → production → 
   assert.equal(photo.originalKey, null);
   await fs.access(path.join(dataDir, photo.displayKey));
 
+  // child face covered with an emoji sticker, checked, then usable
+  const masked = db.find('media', (m) => m.masked);
+  assert.equal(masked.length, 1, 'child face covered');
+  assert.equal(masked[0].restricted, false);
+  assert.equal(masked[0].mask.state, 'ok');
+  await fs.access(path.join(dataDir, masked[0].maskedKey));
+
   const restricted = db.find('media', (m) => m.restricted);
   assert.equal(restricted.length, 1, 'identifiable child is held back');
   const ready = db.find('posts', (p) => p.status === 'ready');

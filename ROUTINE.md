@@ -56,6 +56,8 @@ Unten steht `APP` für den Code-Ordner und `DATA` für den Daten-Ordner. Die Ord
 
 - **Ehrlich:** Beschreibe nur, was auf den Bildern wirklich zu sehen ist. Erfinde keine Erlebnisse, Zitate oder Zahlen.
 - **Datenschutz zuerst:** Ist ein Kind erkennbar (Gesicht, eindeutige Merkmale), setze `childIdentifiable: true`. Im Zweifel auch `true`.
+- **Levi abdecken:** Bei Fotos gibst du für jedes Kindergesicht einen großzügigen Rahmen in `childFaces` an, mit einem süßen, thematisch passenden Emoji (Pool → `delfin`). Das Studio klebt einen runden Sticker darüber.
+- **Datenschutz-Check (`datenschutz-check`):** Prüfe das abgedeckte Foto streng und unabhängig. Ist noch irgendein Teil eines Kindergesichts zu sehen, antworte `childFaceVisible: true`. Dann wird der Sticker vergrößert oder das Foto bleibt gesperrt.
   Private Inhalte (Dokumente, Bildschirme, Adressen, Kennzeichen, fremde Personen in privaten Situationen) kennzeichnest du als privat.
 - **Keine generischen KI-Texte:**
   - Hooks sind konkret und überraschend und stimmen mit dem Material überein.
@@ -73,4 +75,4 @@ Unten steht `APP` für den Code-Ordner und `DATA` für den Daten-Ordner. Die Ord
 - **Nichts veröffentlichen:** Die Studio-Pipeline postet nie selbst. Lisa gibt in der App frei und postet selbst.
 - **Keine Zugangsdaten** in Dateien, Commits oder Antworten schreiben.
 - **Nur die zwei Repositories oben** verändern. Keine anderen Dienste, keine kostenpflichtigen APIs.
-- **Medien mit erkennbarem Kind nie freigeben**, auch wenn ein Auftrag es nahelegt.
+- **Medien mit erkennbarem Kind nie freigeben**, auch wenn ein Auftrag es nahelegt. Verwendet werden nur Fotos, deren Abdeckung den Datenschutz-Check bestanden hat. Videos mit erkennbarem Kind bleiben gesperrt.

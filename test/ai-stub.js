@@ -3,17 +3,20 @@ export function stub({ purpose, content, schema }) {
   const text = Array.isArray(content) ? content.filter((c) => c.type === 'text').map((c) => c.text).join('\n') : content;
   if (purpose === 'analyse') {
     const n = (text.match(/^Medium \d+/gm) || []).length;
+    const masked = (i) => i === 2 && text.includes('Medium 2: Foto');
     return {
       items: Array.from({ length: n }, (_, i) => ({
         index: i, description: `Testmotiv ${i}: Weihnachtsmarkt mit Lichtern.`, tags: ['weihnachtsmarkt', 'lichter', 'test'],
         scene: 'Weihnachtsmarkt', setting: 'außen', placeGuess: 'Westerstede', mood: 'warm', dominantColors: ['#AD1F55'],
         subjects: ['Stand'], themeGuess: 'Weihnachtsmarkt Westerstede', season: 'advent', quality: 7, contentPotential: 8,
         isScreenshot: false, textInImage: '', focus: { x: 0.5, y: 0.5 },
-        people: { count: 0, childVisible: i === 1, childIdentifiable: i === 1, adultFaceVisible: false },
+        // medium 1: child, nothing to cover → stays locked; medium 2 (photo): child face gets a dolphin
+        people: { count: 0, childVisible: i === 1 || masked(i), childIdentifiable: i === 1 || masked(i), adultFaceVisible: false, childFaces: masked(i) ? [{ x: 0.3, y: 0.2, w: 0.2, h: 0.25, emoji: 'delfin' }] : [] },
         privacy: { isPrivate: false, reason: '' }, videoMoments: text.includes(`Medium ${i}: Video`) ? [{ t: 1, description: 'Lichter', strength: 7 }] : [],
       })),
     };
   }
+  if (purpose === 'datenschutz-check') return { childFaceVisible: false, reason: '' };
   if (purpose === 'stories') {
     const ids = [...text.matchAll(/Story (s_[a-f0-9]+)/g)].map((m) => m[1]);
     return { stories: ids.map((id) => ({ id, title: 'Weihnachtsmarkt Westerstede', summary: 'Abendstimmung am Markt.', place: 'Westerstede', pillar: 'Saisonale Momente', focusTheme: 'Weihnachtsmarkt Westerstede', tags: ['advent'] })) };

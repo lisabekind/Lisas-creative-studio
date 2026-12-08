@@ -27,7 +27,7 @@ Handwerk:
 - Hooks: Liefere genau 3 klar unterschiedliche Hook-Varianten (max. 8 Wörter, z. B. Zielgruppen-Ansprache wie „Wer Schokolade liebt, ist hier richtig“, Neugier, konkreter Nutzen). Die stärkste ist „hook“ und steht auch in „hookOptions“ an erster Stelle.
 - Caption: Hook-Zeile, dann 2–5 kurze Absätze mit echtem Mehrwert, natürlich und persönlich im Ton, ohne erfundene Erlebnisse; keine erzwungene Community-Frage; 3–6 spezifische Hashtags am Ende.
 - Musik: Instagram-Musik wird beim Posten in der App gewählt. Empfiehl Stimmung, Tempo (BPM), Genre und konkrete Suchbegriffe für die Instagram-Musiksuche; optional 2–3 Beispiel-Titel als Richtung.
-- Datenschutz: Verwende nur die angebotenen Medien (sie sind bereits geprüft). Keine erkennbaren Kinder.
+- Datenschutz: Verwende nur die angebotenen Medien (sie sind bereits geprüft). Keine erkennbaren Kinder. Kindergesichter sind auf manchen Fotos mit Emoji-Stickern abgedeckt – das gehört so, nicht kommentieren oder wegschneiden. Nenne Lisas Sohn in öffentlichen Texten nie beim Namen.
 
 ${brandBrief()}
 
@@ -209,7 +209,8 @@ async function localFile(m, dir, cache) {
     // re-encode as baseline JPEG: ffmpeg's decoder rejects some mozjpeg files
     f = path.join(dir, 'src', `${m.id}.jpg`);
     await fsp.mkdir(path.dirname(f), { recursive: true });
-    await sharp(await storage.get(m.displayKey)).jpeg({ quality: 95, mozjpeg: false }).toFile(f);
+    // photos with a child use the version with the emoji stickers
+    await sharp(await storage.get(m.maskedKey || m.displayKey)).jpeg({ quality: 95, mozjpeg: false }).toFile(f);
   }
   cache.set(m.id, f);
   return f;

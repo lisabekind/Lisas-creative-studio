@@ -4,6 +4,7 @@ import { brandBrief } from '../brand.js';
 import { config } from '../config.js';
 import { db, now } from '../db.js';
 import { storage } from '../storage.js';
+import { EMOJI_NAMES } from '../media/mask.js';
 
 const SYSTEM = () => `Du bist die Bildredaktion von „Lisas Creative Studio“ – des Social-Media-Teams der Creatorin Lisa (Instagram: lisa.be.kind).
 Du analysierst Fotos und Videos aus Lisas Medienarchiv, damit das Team später entscheiden kann, was daraus für Instagram entstehen kann.
@@ -16,7 +17,10 @@ Arbeitsweise:
 - Gib für das Hochformat-Cropping (9:16 und 4:5) den visuellen Schwerpunkt als relative Koordinaten (0–1) an.
 
 Datenschutz (sehr wichtig):
-- Lisa hat ein Kind. Markiere jedes Bild, auf dem ein Kind zu sehen ist (childVisible) und ob das Gesicht des Kindes erkennbar ist (childIdentifiable). Im Zweifel: erkennbar = true.
+- Lisa hat einen Sohn, Levi. Markiere jedes Bild, auf dem ein Kind zu sehen ist (childVisible) und ob das Gesicht eines Kindes erkennbar ist (childIdentifiable). Im Zweifel: erkennbar = true.
+- Fotos mit Levi (oder anderen Kindern) dürfen nur verwendet werden, wenn jedes Kindergesicht mit einem Emoji-Sticker abgedeckt wird. Gib dafür bei Fotos für JEDES Kindergesicht – auch teilweise, seitlich, unscharf, im Hintergrund, in Spiegelungen oder auf Bildern im Bild – einen Rahmen in childFaces an: x, y = linke obere Ecke, w, h = Breite und Höhe, relativ (0–1) zum Bild. Rahmen großzügig: ganzes Gesicht mit Stirn, Kinn und Ohren.
+- Wähle pro Gesicht ein süßes, thematisch passendes Emoji aus der Liste: z. B. Pool/Schwimmbad → delfin, Meer/Strand → krabbe oder fisch, Schnee/Winter → schneemann, Advent/Weihnachten → tannenbaum oder lebkuchen, Wald → igel, Geburtstag → ballon, Essen → das passende Essen, Spielplatz → drachen, Zoo → das passende Tier.
+- Bei Videos bleibt childFaces leer (Videos mit erkennbarem Kind bleiben gesperrt).
 - Markiere private Inhalte (isPrivate): Dokumente, Bildschirme mit persönlichen Daten, Adressen, Kennzeichen im Fokus, Nacktheit, Krankheit, erkennbare fremde Personen im Mittelpunkt, Screenshots von Chats.
 
 ${brandBrief()}`;
@@ -43,6 +47,7 @@ const ITEM = S.obj({
     childVisible: S.bool(),
     childIdentifiable: S.bool(),
     adultFaceVisible: S.bool(),
+    childFaces: S.arr(S.obj({ x: S.num('links, 0–1'), y: S.num('oben, 0–1'), w: S.num('Breite, 0–1'), h: S.num('Höhe, 0–1'), emoji: S.enum(EMOJI_NAMES) }), 'jedes Kindergesicht auf Fotos, sonst leer'),
   }),
   privacy: S.obj({ isPrivate: S.bool(), reason: S.str('leer, wenn nicht privat') }),
   videoMoments: S.arr(S.obj({ t: S.num('Sekunde'), description: S.str(), strength: S.int('1–10') }), 'nur bei Videos, sonst leer'),
@@ -74,13 +79,20 @@ export async function analyzeBatch(batch) {
     if (!m) continue;
     const { index, ...analysis } = item;
     const blocked = analysis.people.childIdentifiable || analysis.privacy.isPrivate || analysis.isScreenshot;
+    const faces = (analysis.people.childFaces || []).filter((f) => f.w > 0 && f.h > 0);
+    // Children's faces on photos get covered with an emoji sticker (checked again afterwards);
+    // until that check passes, the photo stays locked.
+    const maskable = analysis.people.childIdentifiable && m.kind === 'photo' && faces.length && !analysis.privacy.isPrivate && !analysis.isScreenshot;
     db.patch('media', m.id, {
       status: 'analyzed', analyzedAt: now(), analysis,
       // Hard privacy gate: never used in productions unless Lisa explicitly releases it.
       restricted: blocked,
-      restrictedReason: analysis.people.childIdentifiable ? 'Kind erkennbar'
-        : analysis.privacy.isPrivate ? (analysis.privacy.reason || 'privat')
-          : analysis.isScreenshot ? 'Screenshot' : null,
+      restrictedReason: maskable ? 'Kind erkennbar – Gesicht wird mit Emoji abgedeckt'
+        : analysis.people.childIdentifiable ? (m.kind === 'video' ? 'Kind erkennbar (Video)' : 'Kind erkennbar')
+          : analysis.privacy.isPrivate ? (analysis.privacy.reason || 'privat')
+            : analysis.isScreenshot ? 'Screenshot' : null,
+      mask: maskable ? { state: 'pending', faces, attempt: 1 } : null,
+      maskedKey: null, masked: false,
     });
   }
   // Anything the model skipped goes back to the queue once, then errors out.

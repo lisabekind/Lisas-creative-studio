@@ -12,6 +12,8 @@ import { recordFeedback } from './pipeline/learn.js';
 import { brandProfile, DEFAULT_BRAND_PROFILE } from './brand.js';
 import { subscribe } from './push.js';
 import { addUserMessage, clearChat } from './assistant.js';
+import { changeEmoji } from './pipeline/faces.js';
+import { EMOJI } from './media/mask.js';
 
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.heic': 'image/heic', '.heif': 'image/heif', '.webp': 'image/webp', '.mov': 'video/quicktime', '.mp4': 'video/mp4', '.m4v': 'video/mp4' };
 
@@ -95,6 +97,9 @@ const handlers = {
     if (p.ideaId) db.patch('ideas', p.ideaId, { status: 'discarded' });
     db.patch('posts', p.id, { status: 'discarded', discardReason: e.reason || '', feedback: [...(p.feedback || []), { action: 'discard', comment: e.reason || '', at: e.at }] });
     logActivity('discard', `Verworfen: ${p.title}`, { postId: p.id });
+  },
+  'media.emoji'(e) {
+    if (EMOJI[e.emoji]) changeEmoji(e.id, e.emoji);
   },
   'post.hook'(e) {
     const p = db.get('posts', e.id);
