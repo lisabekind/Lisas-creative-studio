@@ -379,7 +379,7 @@ export async function produce(ideaId, { postId } = {}) {
     }
     const hashtags = (plan.caption.match(/#[\p{L}\p{N}_]+/gu) || []);
     const updated = db.patch('posts', post.id, {
-      status: 'ready', step: null, version, title: plan.title, hook: plan.hook, hookOptions: hookList(plan.hook, plan.hookOptions), hookPending: null, concept: plan.concept,
+      status: 'ready', step: null, version, title: plan.title, hook: plan.hook, hookOptions: hookList(plan.hook, plan.hookOptions), hookPending: null, recaptionPending: false, concept: plan.concept,
       caption: plan.caption, hashtags, music: plan.music, publish: plan.publish, editorNotes: plan.editorNotes,
       plan, assets, mediaIds: out.mediaIds, revisionRequest: null, producedAt: now(), error: null, pendingTask: null,
       history: [...(post.history || []), ...(post.assets ? [{ version: post.version, assets: post.assets, caption: post.caption, at: post.producedAt }] : [])],
