@@ -91,7 +91,7 @@ const loading = () => shell('<div class="empty"><span class="spinner"></span></d
 // Dictation into a textarea (Web Speech API where available; otherwise the keyboard's mic works too).
 function attachDictation(btn, textarea, info) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { btn.onclick = () => { textarea.focus(); info.textContent = 'Tipp: Nutze das Mikrofon unten auf deiner Tastatur zum Diktieren.'; }; return; }
+  if (!SR) { btn.onclick = () => { textarea.focus(); info.textContent = 'Tipp: Nutze das Mikrofon unten auf deiner Tastatur zum Diktieren.'; }; return () => {}; }
   let recog = null;
   btn.onclick = () => {
     if (recog) { recog.stop(); return; }
@@ -103,6 +103,8 @@ function attachDictation(btn, textarea, info) {
     recog.onerror = () => { info.textContent = 'Diktieren klappt hier nicht – nutze das Mikrofon deiner Tastatur.'; };
     try { recog.start(); btn.classList.add('on'); btn.innerHTML = I.stop; info.textContent = 'Ich höre zu … Tippe erneut zum Beenden.'; } catch { recog = null; }
   };
+  // lets the caller end a running dictation (e.g. before uploading)
+  return () => { try { recog?.abort(); } catch { /* ignore */ } recog = null; btn.classList.remove('on'); btn.innerHTML = I.mic; };
 }
 
 async function uploadFiles(files) {
@@ -140,11 +142,12 @@ async function uploadFiles(files) {
       <button class="btn primary block" id="upOk" style="margin-top:18px">Fertig</button>
       <a class="btn ghost block" href="#/uploads" id="upList" style="margin-top:8px">Meine Uploads ansehen</a>
     </div>`, (el, close) => {
-    attachDictation($('#upMic', el), $('#upNote', el), $('#upMicInfo', el));
+    const stopDictation = attachDictation($('#upMic', el), $('#upNote', el), $('#upMicInfo', el));
     $('#upCancel', el).onclick = close;
     $('#upOk', el).onclick = () => { close(); route(); };
     $('#upList', el).onclick = () => close();
     const start = async (list) => {
+      stopDictation();
       const note = $('#upNote', el).value.trim();
       $('#upCompose', el).hidden = true; $('#upRun', el).hidden = false;
       const bar = $('.progress i', el);
@@ -154,7 +157,12 @@ async function uploadFiles(files) {
         $('#upInfo', el).textContent = `${f.name || 'Datei'} (${(f.size / 1048576).toFixed(1)} MB) … Bitte die App offen lassen.`;
         try {
           if (f.size > MAX_UPLOAD) throw new Error('zu groß – bitte in 1080p exportieren oder kürzen');
-          names.push(await uploadMedia(f));
+          const label = `${f.name || 'Datei'} (${(f.size / 1048576).toFixed(1)} MB)`;
+          $('#upInfo', el).textContent = `${label} wird vorbereitet … Bitte die App offen lassen.`;
+          names.push(await uploadMedia(f, (p) => {
+            $('#upInfo', el).textContent = `${label} – ${Math.round(p * 100)} % … Bitte die App offen lassen.`;
+            bar.style.width = `${((i + p) / list.length) * 100}%`;
+          }));
           markUploaded(f);
         } catch (e) { failed.push(`${f.name}: ${e.message}`); }
         bar.style.width = `${((i + 1) / list.length) * 100}%`;

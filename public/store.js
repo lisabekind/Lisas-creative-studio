@@ -370,12 +370,12 @@ export async function api(path, opts = {}) {
 
 // ---------- uploads ----------
 export const MAX_UPLOAD = 95 * 1024 * 1024;
-export async function uploadMedia(file) {
+export async function uploadMedia(file, onProgress) {
   if (file.size > MAX_UPLOAD) throw err('Zu groß (max. ca. 95 MB). Bitte kürzer oder in 1080p exportieren.');
   const safe = (file.name || 'upload').normalize('NFKD').replace(/[^\w.-]+/g, '_').slice(-80);
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
   const name = `${stamp}-${Math.random().toString(16).slice(2, 6)}-${safe}`;
-  await gh.createFile(`inbox/${name}`, file, 'App: Upload');
+  await gh.createFile(`inbox/${name}`, file, 'App: Upload', onProgress);
   return name;
 }
 

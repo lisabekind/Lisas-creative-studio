@@ -90,8 +90,47 @@ function toBase64(bytes) {
 }
 
 /** Create a new file (never overwrites). */
-export async function createFile(path, data, message) {
-  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(await data.arrayBuffer());
+const dataUrlBase64 = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(',') + 1));
+  r.onerror = () => reject(new Error('Datei konnte nicht gelesen werden'));
+  r.readAsDataURL(blob);
+});
+
+/** Upload a (large) file with real progress; base64 via the browser's native encoder, body as Blob (no giant JS strings). */
+function putWithProgress(path, blobBody, onProgress) {
+  const c = conn();
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', `${API}${repoPath(`/contents/${enc(path)}`)}`);
+    x.setRequestHeader('Authorization', `Bearer ${c.token}`);
+    x.setRequestHeader('Accept', 'application/vnd.github+json');
+    x.setRequestHeader('X-GitHub-Api-Version', '2022-11-28');
+    x.setRequestHeader('Content-Type', 'application/json');
+    x.timeout = 15 * 60 * 1000;
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+    x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, json: async () => JSON.parse(x.responseText || '{}') });
+    x.onerror = () => reject(new Error('Keine Verbindung – bitte WLAN prüfen und erneut versuchen'));
+    x.ontimeout = () => reject(new Error('Zeitüberschreitung – die Datei ist sehr groß, bitte im WLAN erneut versuchen'));
+    x.send(blobBody);
+  });
+}
+
+export async function createFile(path, data, message, onProgress) {
+  if (typeof data !== 'string') {
+    const b64 = await dataUrlBase64(data);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const body = new Blob(['{"message":', JSON.stringify(message), ',"content":"', b64, '"}'], { type: 'application/json' });
+      const res = await putWithProgress(path, body, onProgress);
+      if (res.ok) return res.json();
+      if (res.status === 401) throw Object.assign(new Error('Der Zugangsschlüssel ist ungültig oder abgelaufen.'), { code: 'NOCONN', status: 401 });
+      if (res.status === 409 || res.status >= 500) { await new Promise((r) => setTimeout(r, 1500 * (attempt + 1))); continue; }
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Speichern fehlgeschlagen (${res.status})`);
+    }
+    throw new Error('GitHub ist gerade beschäftigt – bitte gleich noch einmal.');
+  }
+  const bytes = new TextEncoder().encode(data);
   const body = { message, content: toBase64(bytes) };
   for (let attempt = 0; attempt < 4; attempt++) {
     const res = await gh(repoPath(`/contents/${enc(path)}`), { method: 'PUT', body });
