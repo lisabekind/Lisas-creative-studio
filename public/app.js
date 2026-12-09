@@ -56,9 +56,9 @@ const rel = (d) => {
   if (s < 86400) return `${Math.round(s / 3600)} Std.`;
   return fmtDate(d, { day: 'numeric', month: 'short' });
 };
-const FORMAT = { reel: 'Reel', carousel: 'Carousel' };
+const FORMAT = { reel: 'Reel', carousel: 'Carousel', story: 'Story' };
 const EMOJI = {"delfin": "🐬", "wal": "🐳", "fisch": "🐠", "kugelfisch": "🐡", "krabbe": "🦀", "oktopus": "🐙", "schildkroete": "🐢", "robbe": "🦭", "pinguin": "🐧", "ente": "🦆", "frosch": "🐸", "welle": "🌊", "sonne": "🌞", "mond": "🌝", "stern": "🌟", "regenbogen": "🌈", "schneeflocke": "❄️", "schneemann": "⛄", "tannenbaum": "🎄", "geschenk": "🎁", "weihnachtsmann": "🎅", "lebkuchen": "🍪", "kuerbis": "🎃", "herbstblatt": "🍁", "pilz": "🍄", "blume": "🌸", "sonnenblume": "🌻", "tulpe": "🌷", "biene": "🐝", "schmetterling": "🦋", "marienkaefer": "🐞", "kueken": "🐥", "hase": "🐰", "baer": "🐻", "teddy": "🧸", "panda": "🐼", "koala": "🐨", "loewe": "🦁", "tiger": "🐯", "fuchs": "🦊", "hund": "🐶", "katze": "🐱", "schwein": "🐷", "affe": "🐵", "einhorn": "🦄", "igel": "🦔", "eichhoernchen": "🐿️", "schaf": "🐑", "kuh": "🐮", "pferd": "🐴", "dino": "🦕", "trex": "🦖", "ballon": "🎈", "fussball": "⚽", "drachen": "🪁", "rakete": "🚀", "zug": "🚂", "auto": "🚗", "boot": "⛵", "burg": "🏰", "karussell": "🎠", "riesenrad": "🎡", "donut": "🍩", "cupcake": "🧁", "eis": "🍦", "lolli": "🍭", "schokolade": "🍫", "brezel": "🥨", "pizza": "🍕", "erdbeere": "🍓", "orange": "🍊", "apfel": "🍎", "melone": "🍉", "popcorn": "🍿", "pfannkuchen": "🥞"};
-const STATUS = { suggested: 'Vorschlag', planned: 'Eingeplant', producing: 'In Produktion', ready: 'Bereit', approved: 'Freigegeben', discarded: 'Verworfen', in_making: 'In Arbeit', revising: 'Wird überarbeitet', published: 'Veröffentlicht', error: 'Fehler' };
+const STATUS = { suggested: 'Wartet auf dich', accepted: 'Freigegeben – wird eingeplant', story: 'Story-Material', archived: 'Archiv', planned: 'Eingeplant', producing: 'In Produktion', ready: 'Bereit', approved: 'Freigegeben', discarded: 'Verworfen', in_making: 'In Arbeit', revising: 'Wird überarbeitet', published: 'Veröffentlicht', error: 'Fehler' };
 const meter = (n, max = 10) => `<span class="meter" aria-label="${n} von ${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? `on${n >= 8 ? ' hi' : ''}` : ''}"></i>`).join('')}</span>`;
 const mosaic = (thumbs) => (thumbs?.length ? `<div class="mosaic${thumbs.length < 3 ? ' one' : ''}">${thumbs.slice(0, thumbs.length < 3 ? 1 : 3).map((t) => `<img loading="lazy" src="${h(t)}" alt="">`).join('')}</div>` : '');
 
@@ -228,7 +228,7 @@ async function viewToday() {
     ${d.next.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Als Nächstes im Plan</span><a href="#/calendar">Kalender</a></div>
       <div class="scroller">${d.next.map((i) => `<a href="#/radar/${i.id}" class="story-card" style="width:220px">${mosaic(i.thumbs)}<div style="margin-top:8px" class="kicker muted">${h(fmtShort(i.plannedDate))} · ${FORMAT[i.format]}</div><b style="font-family:var(--serif);font-weight:500;font-size:17px">${h(i.title)}</b></a>`).join('')}</div></section>` : ''}
 
-    ${d.newIdeas.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Neu im Radar</span><a href="#/radar">Alle Ideen</a></div>${d.newIdeas.map((i) => `<a class="card row" href="#/radar/${i.id}" style="text-decoration:none"><div class="grow"><span class="kicker muted">${FORMAT[i.format]} · Reichweite ${i.reachPotential}/10</span><div style="font-family:var(--serif);font-size:18px">${h(i.title)}</div></div>${I.chev}</a>`).join('')}</section>` : ''}
+    ${d.newIdeas.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Vorschläge – wartet auf dich</span><a href="#/radar">Alle Ideen</a></div>${d.newIdeas.map((i) => `<a class="card row" href="#/radar/${i.id}" style="text-decoration:none"><div class="grow"><span class="kicker muted">${FORMAT[i.format]} · Reichweite ${i.reachPotential}/10</span><div style="font-family:var(--serif);font-size:18px">${h(i.title)}</div></div>${I.chev}</a>`).join('')}</section>` : ''}
 
     <section class="sec"><div class="sec-head"><span class="kicker">Studio-Journal</span><button class="linkbtn" id="refresh">Aktualisieren</button></div>
       ${d.activity.length ? `<ul class="journal">${d.activity.map((a) => `<li><time>${h(rel(a.at))}</time><span>${h(a.text)}</span></li>`).join('')}</ul>` : '<p class="small">Noch keine Aktivität.</p>'}
@@ -245,37 +245,44 @@ async function viewToday() {
 async function viewRadar(id) {
   loading();
   if (id) return viewIdea(id);
-  const ideas = await api('/api/ideas?status=suggested,planned,producing,ready');
+  const ideas = await api('/api/ideas?status=suggested,accepted,planned,producing,ready,story');
   const sugg = ideas.filter((i) => i.status === 'suggested');
-  const planned = ideas.filter((i) => i.status === 'planned');
+  const planned = ideas.filter((i) => ['accepted', 'planned'].includes(i.status));
+  const stories = ideas.filter((i) => i.status === 'story');
   const done = ideas.filter((i) => ['producing', 'ready'].includes(i.status));
   shell(`
     <section class="page-head"><div class="kicker">Content Radar</div><h1 style="margin-top:8px">Was in deinem <em>Material</em> steckt.</h1>
-    <p class="lead">Das Team durchsucht neue und ältere Aufnahmen nach Geschichten mit Reichweitenpotenzial und plant die stärksten selbstständig ein.</p></section>
+    <p class="lead">Das Team durchsucht neue und ältere Aufnahmen und schlägt dir vor, was daraus werden kann. Produziert wird erst, wenn du einen Vorschlag freigibst und den Hook wählst.</p></section>
     ${!ideas.length ? '<div class="empty"><h3>Noch keine Ideen</h3><p>Sobald Medien analysiert sind, erscheinen hier Vorschläge.</p></div>' : ''}
-    ${sugg.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Vorschläge</span><span class="small">${sugg.length}</span></div><div class="stack">${sugg.map(ideaCardHtml).join('')}</div></section>` : ''}
+    ${sugg.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Wartet auf deine Entscheidung</span><span class="small">${sugg.length}</span></div><div class="stack">${sugg.map(ideaCardHtml).join('')}</div></section>` : ''}
+    ${stories.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Für deine Story freigegeben</span></div><div class="stack">${stories.map(ideaCardHtml).join('')}</div></section>` : ''}
     ${planned.length ? `<section class="sec"><div class="sec-head"><span class="kicker">Eingeplant</span><a href="#/calendar">Kalender</a></div><div class="stack">${planned.map(ideaCardHtml).join('')}</div></section>` : ''}
     ${done.length ? `<section class="sec"><div class="sec-head"><span class="kicker">In Produktion & fertig</span><a href="#/studio">Studio</a></div>${done.map((i) => `<a class="card row" href="${i.postId && i.status === 'ready' ? `#/post/${i.postId}` : '#/studio/making'}" style="text-decoration:none"><div class="grow"><span class="kicker muted">${FORMAT[i.format]} · ${STATUS[i.status]}</span><div style="font-family:var(--serif);font-size:18px">${h(i.title)}</div></div>${I.chev}</a>`).join('')}</section>` : ''}
     ${!sugg.length && !planned.length && ideas.length ? '<p class="small sec">Alle aktuellen Ideen sind in Produktion. Neue Vorschläge entstehen, sobald neues Material ankommt – oder spätestens morgen aus älteren Aufnahmen.</p>' : ''}`);
 }
 const ideaCardHtml = (i) => `<a class="card" href="#/radar/${i.id}" style="display:block;text-decoration:none">
   ${mosaic(i.thumbs)}
-  <div class="row between" style="margin-top:12px"><span class="kicker muted">${FORMAT[i.format]}${i.pillar ? ` · ${h(i.pillar)}` : ''}</span>${i.status === 'planned' ? `<span class="chip apri">${h(fmtShort(i.plannedDate))}</span>` : ''}</div>
+  <div class="row between" style="margin-top:12px"><span class="kicker muted">${i.status === 'suggested' ? 'Vorschlag: ' : ''}${FORMAT[i.format]}${i.pillar ? ` · ${h(i.pillar)}` : ''}</span>${i.status === 'planned' ? `<span class="chip apri">${h(fmtShort(i.plannedDate))}</span>` : i.status === 'accepted' ? '<span class="chip apri">wird eingeplant</span>' : ''}</div>
   <h2 style="margin-top:6px;font-size:23px">${h(i.title)}</h2>
-  <p class="hook" style="margin:8px 0 0">„${h(i.hook)}“</p>
+  ${i.status === 'suggested' && i.found ? `<p style="margin:8px 0 0">${h(i.found)}</p>` : ''}
+  <p class="hook" style="margin:8px 0 0">„${h(i.hook)}“${i.status === 'suggested' && (i.hookOptions || []).length > 1 ? ` <span class="small">+ ${(i.hookOptions.length - 1)} weitere Hooks</span>` : ''}</p>
   <div class="row between" style="margin-top:12px"><span class="small">Reichweitenpotenzial</span>${meter(i.reachPotential)}</div></a>`;
 
 async function viewIdea(id) {
-  const ideas = await api('/api/ideas?status=suggested,planned,producing,ready,approved');
+  const ideas = await api('/api/ideas?status=suggested,accepted,planned,producing,ready,approved,story,archived');
   const i = ideas.find((x) => x.id === id);
   if (!i) { shell('<div class="empty"><h3>Idee nicht gefunden</h3></div>', { back: '#/radar' }); return; }
   shell(`
     <section class="page-head">${mosaic(i.thumbs)}
       <div class="row between" style="margin-top:16px"><span class="kicker">${FORMAT[i.format]}${i.pillar ? ` · ${h(i.pillar)}` : ''}</span><span class="chip">${STATUS[i.status]}</span></div>
       <h1 style="margin-top:8px;font-size:34px">${h(i.title)}</h1>
-      <p class="hook" style="margin-top:12px">„${h(i.hook)}“</p>
-      <p class="lead">${h(i.idea)}</p>
+      ${i.found ? `<p class="lead" style="margin-top:12px">${h(i.found)}</p>` : ''}
+      ${i.status === 'suggested' ? '' : `<p class="hook" style="margin-top:12px">„${h(i.hook)}“</p>`}
+      <p${i.found ? '' : ' class="lead"'}>${h(i.idea)}</p>
+      ${i.storyLine ? `<p class="small" style="margin-top:6px"><b>${h(i.storyLine)}</b></p>` : ''}
     </section>
+    ${i.status === 'suggested' ? pitchSection(i) : ''}
+    ${i.status === 'story' ? '<section class="sec card"><b>Für deine Story freigegeben.</b><p class="small" style="margin:6px 0 0">Das Material trägt keinen eigenen Beitrag, ist aber schön für eine Story. Du findest die Aufnahmen in der Story unten – einfach in Instagram als Story posten.</p></section>' : ''}
     <dl class="facts">
       <div><dt>Strategische Begründung</dt><dd>${h(i.rationale)}</dd></div>
       <div><dt>Zielgruppe</dt><dd>${h(i.audience)}</dd></div>
@@ -286,15 +293,35 @@ async function viewIdea(id) {
       ${i.seasonalHook ? `<div><dt>Anlass</dt><dd>${h(i.seasonalHook)}</dd></div>` : ''}
       <div><dt>Material</dt><dd>${i.stories.map((s) => h(s.title)).join(', ')}</dd></div>
     </dl>
-    ${['suggested', 'planned'].includes(i.status) ? `<div class="stack sec">
-      ${i.status === 'suggested' ? '<button class="btn primary block" id="plan">Einplanen & produzieren lassen</button>' : '<button class="btn soft block" id="move">Termin ändern</button>'}
-      <div class="actions two"><button class="btn soft" id="fmt">Als ${i.format === 'reel' ? 'Carousel' : 'Reel'}</button><button class="btn ghost" id="discard">Verwerfen</button></div></div>` : ''}`, { back: '#/radar' });
+    ${i.status === 'suggested' ? `<div class="stack sec">
+      <button class="btn primary block" id="approve">Ja, so umsetzen</button>
+      <div class="actions two"><button class="btn soft" id="plan">Mit Termin freigeben</button><button class="btn ghost" id="discard">Passt nicht</button></div>
+      <p class="small">Nach deinem Ja plant das Team den Beitrag ein und produziert ihn beim nächsten Studio-Lauf. Vorher wird nichts erstellt.</p></div>`
+    : i.status === 'planned' ? '<div class="stack sec"><button class="btn soft block" id="move">Termin ändern</button></div>' : ''}`, { back: '#/radar' });
   const pick = (title, cb) => sheet(`<h2>${title}</h2><div class="row" style="margin-top:14px"><input type="date" id="d" value="${i.plannedDate || i.recommendedDate}"><input type="time" id="t" value="${i.plannedTime || i.recommendedTime || '18:30'}" style="max-width:130px"></div><button class="btn primary block" id="ok" style="margin-top:14px">Übernehmen</button>`, (el, close) => {
     $('#ok', el).onclick = async () => { await cb($('#d', el).value, $('#t', el).value); close(); };
   });
-  $('#plan')?.addEventListener('click', () => pick('Wann soll der Beitrag erscheinen?', async (date, time) => { await api(`/api/ideas/${i.id}/plan`, { body: { date, time } }); toast('Eingeplant. Das Studio produziert den Beitrag.'); viewIdea(i.id); }));
+  // pitch: hook + format choice
+  let hookChoice = i.hook, formatChoice = i.format, custom = false;
+  document.querySelectorAll('.pitchhook').forEach((b) => b.addEventListener('click', () => {
+    hookChoice = b.dataset.hook; custom = false;
+    document.querySelectorAll('.pitchhook').forEach((x) => { const on = x === b; x.style.borderColor = on ? 'var(--raspberry)' : 'transparent'; x.querySelector('.dotsel').style.background = on ? 'var(--raspberry)' : 'transparent'; x.querySelector('.dotsel').textContent = on ? '✓' : ''; });
+  }));
+  document.querySelectorAll('.pitchfmt').forEach((b) => b.addEventListener('click', () => {
+    formatChoice = b.dataset.fmt;
+    document.querySelectorAll('.pitchfmt').forEach((x) => x.classList.toggle('rasp', x === b));
+  }));
+  $('#ownPitchHook')?.addEventListener('click', () => sheet('<h2>Eigener Hook</h2><textarea id="hk" maxlength="140" placeholder="z. B. Wenn Weihnachten ein Ort wäre …"></textarea><button class="btn primary block" id="ok" style="margin-top:12px">Übernehmen</button>', (el, close) => {
+    $('#ok', el).onclick = () => { const v = $('#hk', el).value.trim(); if (!v) return; hookChoice = v; custom = true; $('#ownPitchShow').textContent = `Dein Hook: „${v}“`; document.querySelectorAll('.pitchhook').forEach((x) => { x.style.borderColor = 'transparent'; x.querySelector('.dotsel').style.background = 'transparent'; x.querySelector('.dotsel').textContent = ''; }); close(); };
+  }));
+  const approve = async (extra = {}) => {
+    await api(`/api/ideas/${i.id}/approve`, { body: { hook: hookChoice, format: formatChoice, custom, note: $('#pitchNote')?.value.trim() || '', ...extra } });
+    toast(formatChoice === 'story' ? 'Als Story-Material freigegeben' : 'Freigegeben – das Team plant und produziert den Beitrag.');
+    viewIdea(i.id);
+  };
+  $('#approve')?.addEventListener('click', () => approve());
+  $('#plan')?.addEventListener('click', () => pick('Wann soll der Beitrag erscheinen?', async (date, time) => approve({ date, time })));
   $('#move')?.addEventListener('click', () => pick('Neuer Termin', async (date, time) => { await api(`/api/ideas/${i.id}/move`, { body: { date, time } }); toast('Termin geändert'); viewIdea(i.id); }));
-  $('#fmt')?.addEventListener('click', async () => { await api(`/api/ideas/${i.id}/format`, { body: { format: i.format === 'reel' ? 'carousel' : 'reel' } }); viewIdea(i.id); });
   $('#discard')?.addEventListener('click', () => sheet('<h2>Idee verwerfen</h2><p class="small">Optional: Warum passt sie nicht? Das Team lernt daraus.</p><textarea id="r" placeholder="z. B. zu werblich, Thema schon gezeigt …"></textarea><button class="btn dark block" id="ok" style="margin-top:12px">Verwerfen</button>', (el, close) => {
     $('#ok', el).onclick = async () => { await api(`/api/ideas/${i.id}/discard`, { body: { reason: $('#r', el).value } }); close(); toast('Verworfen'); location.hash = '#/radar'; };
   }));
@@ -397,6 +424,20 @@ async function viewPost(id) {
   $('#posted')?.addEventListener('click', async () => { await api(`/api/posts/${p.id}/posted`, { body: {} }); toast('Als veröffentlicht markiert'); viewPost(p.id); });
   $('#share')?.addEventListener('click', (e) => shareFiles(e.currentTarget, p.format === 'reel' ? [p.video] : p.slides, p.title));
   $('#shareCover')?.addEventListener('click', (e) => shareFiles(e.currentTarget, [p.cover], `${p.title} Cover`));
+}
+
+function pitchSection(i) {
+  const opts = [...new Set([i.hook, ...(i.hookOptions || [])].filter(Boolean))];
+  return `<section class="sec"><div class="sec-head"><span class="kicker">Welcher Hook?</span></div>
+    <div class="stack" style="gap:8px">${opts.map((o, n) => `<button class="card pitchhook" data-hook="${h(o)}" style="text-align:left;display:flex;gap:12px;align-items:center;width:100%;border:2px solid ${n === 0 ? 'var(--raspberry)' : 'transparent'};cursor:pointer">
+      <span class="dotsel" style="width:22px;height:22px;border-radius:50%;flex:none;border:2px solid var(--raspberry);display:grid;place-items:center;color:#fff;background:${n === 0 ? 'var(--raspberry)' : 'transparent'};font-size:13px">${n === 0 ? '✓' : ''}</span>
+      <span class="hook grow" style="font-size:18px">${h(o)}</span></button>`).join('')}</div>
+    <button class="btn soft block" id="ownPitchHook" style="margin-top:10px">＋ Eigenen Hook schreiben</button><p class="small" id="ownPitchShow" style="margin-top:6px"></p>
+    <div class="sec-head" style="margin-top:16px"><span class="kicker">Als was?</span></div>
+    <div class="chips">${['reel', 'carousel', 'story'].map((f) => `<button class="chip pitchfmt ${f === i.format ? 'rasp' : ''}" data-fmt="${f}">${FORMAT[f]}</button>`).join('')}</div>
+    <div class="sec-head" style="margin-top:16px"><span class="kicker">Anmerkung fürs Team (optional)</span></div>
+    <textarea id="pitchNote" placeholder="z. B. mit dem Foto, wo ich so glücklich schaue, enden"></textarea>
+  </section>`;
 }
 
 function hookSection(p) {

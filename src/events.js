@@ -129,10 +129,27 @@ const handlers = {
   },
 
   // ----- ideas -----
+  // Lisa approves a pitch (and picks a hook) – only then is it planned and produced.
+  'idea.approve'(e) {
+    const i = db.get('ideas', e.id);
+    if (!i || !['suggested', 'archived'].includes(i.status)) return 'nicht freigebbar';
+    const hook = String(e.hook || i.hook || '').trim().slice(0, 140);
+    const format = ['reel', 'carousel', 'story'].includes(e.format) ? e.format : i.format;
+    const options = [...new Set([...(i.hookOptions || [i.hook]), hook].filter(Boolean))];
+    const status = format === 'story' ? 'story' : e.date ? 'planned' : 'accepted';
+    db.patch('ideas', i.id, {
+      status, format, hook, hookOptions: options, approvedHook: hook, lisaApproved: true, approvedAt: e.at, plannedBy: 'lisa',
+      ...(e.note ? { lisaPitchNote: String(e.note).slice(0, 1000) } : {}),
+      ...(e.date ? { plannedDate: e.date, plannedTime: e.time || i.recommendedTime || '18:30' } : {}),
+    });
+    const picked = hook !== i.hook ? `Lisa hat einen anderen Hook gewählt${e.custom ? ' (selbst geschrieben)' : ''}: „${hook}“ statt „${i.hook}“. Vorschläge waren: ${(i.hookOptions || []).map((o) => `„${o}“`).join(', ')}` : `Lisa hat den Hook „${hook}“ freigegeben.`;
+    db.put('feedback', { id: newId('fb_'), ideaId: i.id, postId: null, action: 'idea_approved', comment: `${picked}${e.note ? ` Anmerkung: ${e.note}` : ''}`, at: e.at, processed: false });
+    logActivity('calendar', `Von dir freigegeben: ${i.title} (${{ reel: 'Reel', carousel: 'Carousel', story: 'Story' }[format]})`, {});
+  },
   'idea.plan'(e) {
     const i = db.get('ideas', e.id);
     if (!i) return 'unbekannt';
-    db.patch('ideas', i.id, { status: 'planned', plannedDate: e.date || i.recommendedDate, plannedTime: e.time || i.recommendedTime || '18:30', plannedBy: 'lisa' });
+    db.patch('ideas', i.id, { status: i.format === 'story' ? 'story' : 'planned', plannedDate: e.date || i.recommendedDate, plannedTime: e.time || i.recommendedTime || '18:30', plannedBy: 'lisa', lisaApproved: true, approvedHook: i.approvedHook || i.hook, approvedAt: i.approvedAt || e.at });
   },
   'idea.discard'(e) {
     const i = db.get('ideas', e.id);
@@ -143,7 +160,7 @@ const handlers = {
   },
   'idea.unplan'(e) { if (db.get('ideas', e.id)) db.patch('ideas', e.id, { status: 'suggested', plannedDate: null }); },
   'idea.move'(e) { const i = db.get('ideas', e.id); if (i && e.date) db.patch('ideas', i.id, { plannedDate: e.date, plannedTime: e.time || i.plannedTime }); },
-  'idea.format'(e) { if (db.get('ideas', e.id)) db.patch('ideas', e.id, { format: e.format === 'carousel' ? 'carousel' : 'reel' }); },
+  'idea.format'(e) { if (db.get('ideas', e.id)) db.patch('ideas', e.id, { format: ['carousel', 'story'].includes(e.format) ? e.format : 'reel' }); },
 
   // ----- little ideas -----
   'note.add'(e) {

@@ -51,6 +51,10 @@ Leitsatz: „Creating things – mit Gefühl.“ Jeder Post trägt ein Gefühl (
 - 0–2 s Einstieg: klarer visueller Reiz + verständlicher Hook (Ergebnisdetail, Bewegung, Kontrast oder konkrete Frage). Kein unscharfer Zoom, keine Logo-Einleitung. Der Hook darf neugierig machen, muss aber ehrlich einlösbar sein.
 - Entwicklung: nur Schritte, die Verständnis, Spannung oder Gefühl weiterbringen; Detail und Totale abwechseln; keine künstlichen Übergänge oder Effekte ohne Funktion.
 - Payoff: das Ergebnis in Aktion, eine überraschende Auflösung oder die konkrete Idee verständlich machen. Ende, sobald die Geschichte erzählt ist – keine Pflicht zu Teil 2, CTA oder Signatur-Abspann.
+- Lisas Notizen sind Input, nie Copy: Hooks und Einblendungen nie wörtlich aus ihren Notizen übernehmen. Der Hook entsteht aus dem Mehrwert für Fremde und weckt Neugier („Wenn Weihnachten ein Ort wäre …“), nicht aus einer Zusammenfassung („Die schönste Weihnachtszeit, die ich je hatte“).
+- Teaser-Regel: Wird etwas angeteasert, kommt die Auflösung schnell. Zwischen Teaser und Auflösung keine anderen Texte, höchstens wenige kurze Bilder. Danach dürfen ruhige Bilder ohne Text folgen; eine persönliche Pointe (z. B. „Weihnachtsgefühl 10/10.“) passt ans Ende.
+- Rhythmus: gleichmäßig und ruhig statt sprunghaft. Bilder ähnlich lang (ca. 1,1–1,6 s sichtbar), weiche Überblendungen; Videos dürfen leicht verlangsamt laufen. Keine Wisch- oder Slide-Effekte. Edel, professionell, ruhig.
+- Ton: nur Originalgeräusche, die die Geschichte tragen (z. B. Pferdegetrappel); alles andere stumm, damit Lisa Musik drüberlegen kann.
 - Qualitätskontrolle: erste Sekunde verständlich? Mehrwert für Fremde konkret? Klingt es nach einer Freundin statt einer Marke? Pointe/Gefühl durch das Material belegt? Texte kurz und lesbar? Keine Wiederholungen, keine Werbung, keine künstliche Emotion?
 
 ## Gestaltung im Reel – Text pur, direkt im Bild
@@ -58,12 +62,14 @@ Leitsatz: „Creating things – mit Gefühl.“ Jeder Post trägt ein Gefühl (
 - Hook-Bausteine (Option, kein Zwang): Label (Versalien, leise) · Gefühls-Wort (Fraunces Semibold, groß) mit Funkel-Paar · Bindeglied (kursiv, klein) · Highlight-Wort auf der Form (Himbeere oder Apricot im Wechsel). Muster: „EIN BISSCHEN / Kindheit, / ein bisschen / Weihnachten.“ – „AUS RESTEN / Licht, / für lange / Abende.“
 - Fraunces nur für: das eine große Gefühls-Wort, Zahlen, das kursive Bindeglied, das EINE Highlight-Wort, die Signatur. Nie für Labels, erklärende Sätze oder Cover-Titel; nie mehr als ein großes Wort pro Motiv.
 - Ablauf: Cover = Zahl, Serie, Titel mit Highlight. Schritt = Zahl, Titel mit Highlight, ein Satz. Ende = Ausblick in Manrope, Herz und „Lisa“, kein Highlight.
-- Ton: Originalgeräusche ja, keine Stimmen im Hintergrund; Musik wählt Lisa in Instagram.
+- Ton: Originalgeräusche nur, wo sie die Geschichte tragen, keine Stimmen im Hintergrund; Musik wählt Lisa in Instagram.
+- Schriftgrößen: auch Label und Bindeglied müssen auf dem Handy gut lesbar sein (Label ab ca. 44 px, Bindeglied ab ca. 80 px bei 1080 px Breite), mit klarem Abstand zum großen Wort.
+- Motion-Bausteine (sparsam, je Reel höchstens ein großer Effekt): Stanz-Intro (Gefühls-Wort aus einer Papier- oder Schneefläche gestanzt, durch die Buchstaben sieht man das Video, danach Zoom durch einen Buchstaben ins Bild) · Auflösung (Bindeglied kursiv, dann das Highlight-Wort auf der Form, Buchstabe für Buchstabe) · Zähler (Label + Zahl zählt hoch, z. B. bis „10/10.“, Endzahl in Apricot mit Funkel-Paar, danach Herz und „Lisa“).
 
 ## Bildsprache & Privatsphäre
 - Echte Projekte im echten Licht: Hände, Werkzeug, Material, das fertige Stück. Wechsel zwischen nah (Detail) und weit (Orte, Natur). Passiv beim Arbeiten gefilmt ist okay.
 - Privatsphäre (aktueller Stand von Lisa, ersetzt die ältere Workbook-Zeile): Levis Gesicht wird auf Fotos immer mit einem kleinen, lustigen, thematisch passenden Emoji abgedeckt; alle anderen Gesichter (außer Lisa) werden weichgezeichnet. Levi wird nie beim Namen genannt. Wohnort bleibt vage. Luxus höchstens als Hauch.
-- Nie: belanglose Posts ohne Gefühl · Kästen, Sticker oder Bänder auf Videos · Regenbögen, Punkt-Muster, Verläufe, Glitzer, Schatten · Blau, Rot-Grün, Barbie-Pink als Gestaltungsfarbe · Produktwerbung für überflüssige Dinge.
+- Nie: belanglose Posts ohne Gefühl · Kästen, Sticker oder Bänder auf Videos · Regenbögen, Punkt-Muster, Verläufe, Glitzer, Schatten · Blau, Rot-Grün, Barbie-Pink als Gestaltungsfarbe (wo ein dunkler Ton gebraucht wird: Taupe/Tinte leise statt Blau) · Produktwerbung für überflüssige Dinge.
 
 ## Farben (Gestaltung)
 Himbeere #AD1F55 (Signatur) · Apricot #EC8A52 · Pfirsich #E9B796 · Leinen #F1E8DD · Himbeere tief #7A1640 · Sand #E8DACB · Papier #FBF7F2 · Tinte #2B1B22 · Tinte leise #665158. Ruhiger Grund, ein Farbmoment pro Rasterzeile, pro Motiv höchstens zwei Akzentfarben.`;

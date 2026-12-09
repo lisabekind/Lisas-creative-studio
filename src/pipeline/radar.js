@@ -11,9 +11,11 @@ import { storyMedia } from './stories.js';
 const IDEA = S.obj({
   storyIds: S.arr(S.str(), 'eine oder mehrere Story-IDs, aus denen das Material stammt'),
   title: S.str('Arbeitstitel'),
-  idea: S.str('die Content-Idee in 2–3 Sätzen'),
-  hook: S.str('der erste Satz/Texteinstieg, der Nicht-Follower in 1–2 Sekunden stoppt'),
-  format: S.enum(['reel', 'carousel']),
+  found: S.str('Pitch an Lisa, 1–2 Sätze in Du-Form: was du im Material gefunden hast und warum es gerade passt, z. B. „In deinen Salzburg-Aufnahmen steckt …“'),
+  idea: S.str('die Content-Idee in 2–3 Sätzen: Dramaturgie, Einstieg, Payoff'),
+  hook: S.str('der stärkste Hook (= erste Option in hookOptions)'),
+  hookOptions: S.arr(S.str(), '2–4 klar unterschiedliche Hooks, die Neugier wecken und ohne Kontext funktionieren – NIE Sätze aus Lisas Notizen wörtlich übernehmen'),
+  format: S.enum(['reel', 'carousel', 'story'], 'story = Instagram-Story (Material, das kein eigener Beitrag trägt)'),
   rationale: S.str('strategische Begründung'),
   audience: S.str('für wen genau'),
   value: S.str('welchen Mehrwert der Beitrag stiftet (Inspiration, Anleitung, Ortstipp …)'),
@@ -57,7 +59,7 @@ export function shouldRunRadar() {
   const last = db.setting('radar').lastRunAt;
   const newSince = db.count('stories', (s) => s.title && (!last || s.namedAt > last));
   const stale = !last || Date.now() - new Date(last).getTime() > 24 * 3600 * 1000;
-  return db.count('stories', (s) => s.title) > 0 && open < 14 && (newSince > 0 || stale);
+  return db.count('stories', (s) => s.title) > 0 && open < 8 && (newSince > 0 || stale);
 }
 
 export async function runRadar() {
@@ -84,6 +86,11 @@ Prinzipien:
 - Saisonale Relevanz und Vorlaufzeit beachten (saisonale Themen 1–3 Wochen vor dem Anlass).
 - Ungenutztes älteres Material aktiv wiederentdecken.
 - Keine erzwungenen Community-Fragen, keine Clickbait-Versprechen, die das Material nicht hält.
+- Oberste Richtlinie ist das Design-Workbook mit Content-Filter, Fremden-Test und genau EINEM primären Mehrwert. Erst prüfen, dann Hooks entwickeln.
+- Lisas Notizen sind Input (Fakten, Erlebnisse, ihre Perspektive) – nie wörtlich als Hook oder Titel übernehmen. Hooks entstehen aus dem Mehrwert für Fremde und wecken Neugier (z. B. „Wenn Weihnachten ein Ort wäre …“ statt „Die schönste Weihnachtszeit, die ich je hatte“). Kitsch und Superlative fliegen raus.
+- Teaser-Regel: Wenn ein Hook etwas anteasert, muss die Auflösung schnell kommen – dazwischen keine anderen Texte, höchstens wenige kurze Bilder.
+- Jede Idee ist ein Pitch an Lisa: Sie entscheidet, ob und mit welchem Hook produziert wird. Schreib „found“ so, wie du es ihr persönlich vorschlagen würdest.
+- Format-Vorschlag ehrlich: Reel oder Carousel nur ab 8/10 im Content-Filter; Material, das keinen eigenen Beitrag trägt, als Story vorschlagen.
 - Abwechslung über die Content-Säulen.
 - Fokus-Themen bevorzugt berücksichtigen, sofern Material vorhanden ist: ${b.focusThemes.join(', ')}.
 
@@ -115,18 +122,19 @@ Entwickle 4–8 neue, unterschiedliche Content-Ideen mit dem größten strategis
   for (const i of res.ideas || []) {
     const storyIds = i.storyIds.filter((id) => validStory.has(id));
     if (!storyIds.length) continue;
-    db.put('ideas', { id: newId('i_'), ...i, storyIds, status: 'suggested', source: 'radar' });
+    const hookOptions = [...new Set([i.hook, ...(i.hookOptions || [])].map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 4);
+    const format = i.decision === 'story' ? 'story' : i.format;
+    db.put('ideas', { id: newId('i_'), ...i, format, hook: hookOptions[0] || i.hook, hookOptions, storyIds, status: i.decision === 'archiv' ? 'archived' : 'suggested', source: 'radar' });
     n++;
   }
   db.saveSetting('radar', { lastRunAt: now() });
-  if (n) logActivity('radar', `Content Radar: ${n} neue Ideen`, {});
-  planCalendar();
+  if (n) logActivity('radar', `Content Radar: ${n} neue Vorschläge warten auf dich`, {});
   return n;
 }
 
 /**
- * Keep the next 14 days filled at the configured cadence: pick the strongest
- * suggested ideas, respect recommended dates and avoid same-pillar clusters.
+ * Lisa decides: an idea is only planned and produced after she approved the pitch
+ * (and picked a hook). The calendar gives approved ideas without a date a free slot.
  */
 export function filterScore(i) {
   const f = i.filter || {};
@@ -137,31 +145,38 @@ export function passesFilter(i) {
   return filterScore(i) >= 8 && i.filter.mehrwert > 0 && i.filter.payoff > 0 && ['reel', 'carousel'].includes(i.decision);
 }
 
+export const lisaApproved = (i) => !!(i.lisaApproved || i.plannedBy === 'lisa');
+
+/** Ideas/posts the studio planned on its own before the approval rule existed go back to Lisa as pitches. */
+export function requireApproval() {
+  let n = 0;
+  for (const i of db.find('ideas', (x) => ['planned', 'producing'].includes(x.status) && !lisaApproved(x))) {
+    const p = i.postId && db.get('posts', i.postId);
+    if (p && (p.version || 0) > 0) continue; // already produced – stays with Lisa in the studio
+    if (p) db.del('posts', p.id);
+    db.patch('ideas', i.id, { status: 'suggested', plannedDate: null, postId: null });
+    n++;
+  }
+  if (n) logActivity('radar', `${n} ${n === 1 ? 'Idee wartet' : 'Ideen warten'} jetzt auf deine Freigabe`, {});
+  return n;
+}
+
 export function planCalendar() {
+  requireApproval();
   const today = iso(new Date());
-  const horizon = iso(addDays(new Date(), 14));
   const planned = db.find('ideas', (i) => ['planned', 'producing', 'ready', 'approved'].includes(i.status) && (i.plannedDate || '') >= today);
-  const target = Math.ceil((config.postsPerWeek * 14) / 7);
-  let slotsFree = target - planned.filter((i) => i.plannedDate <= horizon).length;
-  if (slotsFree <= 0) return 0;
   const taken = new Set(planned.map((i) => i.plannedDate));
-  // Workbook: relevance is a release condition – only ideas that pass the content filter get produced
-  const candidates = db.find('ideas', (i) => i.status === 'suggested' && passesFilter(i))
-    .sort((a, b) => (b.reachPotential || 0) - (a.reachPotential || 0));
   const minGap = Math.max(1, Math.floor(7 / config.postsPerWeek) - 1);
   const tooClose = (date) => [...taken].some((d) => Math.abs((new Date(d) - new Date(date)) / 86400000) < minGap);
   let n = 0;
-  for (const idea of candidates) {
-    if (slotsFree <= 0) break;
+  for (const idea of db.find('ideas', (i) => i.status === 'accepted')) {
     let date = idea.recommendedDate && idea.recommendedDate > today ? idea.recommendedDate : iso(addDays(new Date(), 2));
     let guard = 0;
     while ((taken.has(date) || tooClose(date)) && guard++ < 30) date = iso(addDays(new Date(date), 1));
-    if (date > iso(addDays(new Date(), 45))) continue;
     db.patch('ideas', idea.id, { status: 'planned', plannedDate: date, plannedTime: idea.recommendedTime || '18:30' });
     taken.add(date);
-    slotsFree--;
     n++;
   }
-  if (n) logActivity('calendar', `Redaktionsplan aktualisiert: ${n} Beiträge eingeplant`, {});
+  if (n) logActivity('calendar', `Redaktionsplan: ${n} freigegebene ${n === 1 ? 'Idee' : 'Ideen'} eingeplant`, {});
   return n;
 }

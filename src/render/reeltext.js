@@ -30,7 +30,7 @@ export async function measure(text, font, size, letterSpacing = 0) {
   return widthCache.get(key) + letterSpacing * Math.max(0, s.length - 1);
 }
 
-const FONT = {
+export const FONT = {
   label: { pango: 'Manrope ExtraBold', family: 'Manrope', weight: 800, style: 'normal' },
   title: { pango: 'Manrope Bold', family: 'Manrope', weight: 700, style: 'normal' },
   text: { pango: 'Manrope Medium', family: 'Manrope', weight: 500, style: 'normal' },
@@ -40,18 +40,18 @@ const FONT = {
   highlight: { pango: 'Fraunces SemiBold Italic', family: 'Fraunces', weight: 600, style: 'italic' },
 };
 
-const t = (str, x, y, size, f, fill, ls = 0) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="${f.family}" font-weight="${f.weight}" font-style="${f.style}" font-size="${size}" fill="${fill}"${ls ? ` letter-spacing="${ls}"` : ''}>${esc(str)}</text>`;
+export const t = (str, x, y, size, f, fill, ls = 0) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="${f.family}" font-weight="${f.weight}" font-style="${f.style}" font-size="${size}" fill="${fill}"${ls ? ` letter-spacing="${ls}"` : ''}>${esc(str)}</text>`;
 
 /** Four-pointed sparkle (from the highlight covers). */
-function sparkle(cx, cy, r, fill) {
+export function sparkle(cx, cy, r, fill) {
   const k = r * 0.16;
   return `<path d="M${cx},${cy - r} Q${cx + k},${cy - k} ${cx + r},${cy} Q${cx + k},${cy + k} ${cx},${cy + r} Q${cx - k},${cy + k} ${cx - r},${cy} Q${cx - k},${cy - k} ${cx},${cy - r}Z" fill="${fill}"/>`;
 }
 /** Funkel-Paar: big 0.45 em + small 0.2 em, top right of the word, Apricot. */
-const funkelPair = (x, baseline, size) => sparkle(x + size * 0.2, baseline - size * 0.78, size * 0.225, C.apricot) + sparkle(x + size * 0.47, baseline - size * 0.62, size * 0.1, C.apricot);
+export const funkelPair = (x, baseline, size) => sparkle(x + size * 0.2, baseline - size * 0.78, size * 0.225, C.apricot) + sparkle(x + size * 0.47, baseline - size * 0.62, size * 0.1, C.apricot);
 
 /** Highlight form: soft, slightly irregular rounded shape, tilted −2°, never a perfect pill. */
-function highlightForm(x, y, w, h, fill) {
+export function highlightForm(x, y, w, h, fill) {
   const r1 = h * 0.22, r2 = h * 0.34, r3 = h * 0.18, r4 = h * 0.3;
   const cx = x + w / 2, cy = y + h / 2;
   return `<path transform="rotate(-2 ${cx.toFixed(1)} ${cy.toFixed(1)})" fill="${fill}" d="M${x + r1},${y + h * 0.03} L${x + w - r2},${y} Q${x + w},${y} ${x + w},${y + r2} L${x + w - w * 0.004},${y + h - r3} Q${x + w},${y + h} ${x + w - r3},${y + h} L${x + r4},${y + h * 0.98} Q${x},${y + h} ${x},${y + h - r4} L${x + w * 0.003},${y + r1} Q${x},${y} ${x + r1},${y + h * 0.03}Z"/>`;
@@ -112,7 +112,7 @@ async function wrapText(text, font, size, maxW) {
   return lines;
 }
 
-async function fitSize(text, font, start, min, maxW, maxLines) {
+export async function fitSize(text, font, start, min, maxW, maxLines) {
   for (let s = start; s >= min; s -= 4) {
     const lines = await wrapText(text, font, s, maxW);
     const widest = Math.max(0, ...(await Promise.all(lines.map((l) => measure(l, font, s)))));
@@ -121,7 +121,7 @@ async function fitSize(text, font, start, min, maxW, maxLines) {
   return { size: min, lines: await wrapText(text, font, min, maxW) };
 }
 
-const heart = (x, y, s, fill) => `<path transform="translate(${x} ${y}) scale(${s / 24})" fill="${fill}" d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.2 4.5 6 4.5c2.2 0 3.6 1.3 4.4 2.6h3.2C14.4 5.8 15.8 4.5 18 4.5c3.8 0 5.6 3.9 4 7.2C19.5 16.4 12 21 12 21z"/>`;
+export const heart = (x, y, s, fill) => `<path transform="translate(${x} ${y}) scale(${s / 24})" fill="${fill}" d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.2 4.5 6 4.5c2.2 0 3.6 1.3 4.4 2.6h3.2C14.4 5.8 15.8 4.5 18 4.5c3.8 0 5.6 3.9 4 7.2C19.5 16.4 12 21 12 21z"/>`;
 
 /**
  * Overlay for one reel segment. `text` follows the REEL text schema:
@@ -145,9 +145,9 @@ export async function reelTextSvg(text, { accent = 'raspberry', top = TOP } = {}
     y += s * 0.78; gap(16);
   }
   if (T.label) {
-    const s = 28;
-    body += t(T.label.toUpperCase(), L, y + s * 0.74, s, FONT.label, T.style === 'hook' ? C.paper : C.peach, (0.16 * s).toFixed(1));
-    y += s * 0.74; gap(T.feeling ? 22 : 12);
+    const s = 40;
+    body += t(T.label.toUpperCase(), L, y + s * 0.74, s, FONT.label, T.style === 'hook' ? C.paper : C.peach, (0.14 * s).toFixed(1));
+    y += s * 0.74; gap(T.feeling ? 30 : 16);
   }
   if (T.feeling) {
     const { size, lines } = await fitSize(T.feeling, FONT.feeling.pango, 148, 84, MAX_W - 90, 2);
@@ -156,7 +156,7 @@ export async function reelTextSvg(text, { accent = 'raspberry', top = TOP } = {}
     body += funkelPair(L + firstW + size * 0.08, y + size * 0.8, size);
     y += size * 0.8 + (lines.length - 1) * size; gap(size * 0.32);
     if (T.connector) {
-      const s = Math.round(Math.max(40, size * 0.32));
+      const s = Math.round(Math.max(56, size * 0.42));
       body += t(T.connector, L, y + s * 0.8, s, FONT.connector, C.peach);
       y += s * 0.8; gap(s * 0.55);
     }
@@ -167,7 +167,7 @@ export async function reelTextSvg(text, { accent = 'raspberry', top = TOP } = {}
     }
   } else {
     if (T.connector) {
-      const s = 44;
+      const s = 58;
       body += t(T.connector, L, y + s * 0.8, s, FONT.connector, C.peach);
       y += s * 0.8; gap(14);
     }

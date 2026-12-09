@@ -53,7 +53,21 @@ test('tasks → answers → pipeline continues', { timeout: 300000 }, async () =
     out = cli('tick');
     if (!n && /Keine offenen KI-Aufträge/.test(out)) break;
   }
-  const posts = JSON.parse(await fs.readFile(path.join(dataDir, 'db/posts.json'), 'utf8'));
+  // pitches wait for Lisa – nothing produced yet
+  let posts = JSON.parse(await fs.readFile(path.join(dataDir, 'db/posts.json'), 'utf8'));
+  assert.equal(posts.length, 0, 'no production without approval');
+  const ideas = JSON.parse(await fs.readFile(path.join(dataDir, 'db/ideas.json'), 'utf8')).filter((i) => i.status === 'suggested');
+  assert.ok(ideas.length > 0, 'pitches waiting for Lisa');
+  await fs.mkdir(path.join(dataDir, 'events'), { recursive: true });
+  for (const [n, i] of ideas.entries()) await fs.writeFile(path.join(dataDir, 'events', `2026010${n}T000000Z-a.json`), JSON.stringify({ type: 'idea.approve', at: new Date().toISOString(), id: i.id, hook: i.hook }));
+  rounds = 0;
+  out = cli('tick');
+  while (rounds++ < 8) {
+    const n = await answerAll();
+    out = cli('tick');
+    if (!n && /Keine offenen KI-Aufträge/.test(out)) break;
+  }
+  posts = JSON.parse(await fs.readFile(path.join(dataDir, 'db/posts.json'), 'utf8'));
   assert.ok(posts.some((p) => p.status === 'ready'), `produced after ${rounds} rounds:\n${out}`);
   const media = JSON.parse(await fs.readFile(path.join(dataDir, 'db/media.json'), 'utf8'));
   assert.ok(media.every((m) => m.status === 'analyzed'));

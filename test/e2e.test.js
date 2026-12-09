@@ -59,7 +59,15 @@ test('full pipeline: inbox → analyse → stories → radar → production → 
   const s = r.steps;
   assert.equal(s.analyze, 5, JSON.stringify(s));
   assert.equal(s.radar, 2, JSON.stringify(s));
-  assert.ok(Array.isArray(s.produce) && s.produce.length >= 1, JSON.stringify(s));
+  // Lisa decides: nothing is produced before she approves a pitch
+  assert.equal(s.produce, 'nichts fällig', JSON.stringify(s));
+  const pitches = db.find('ideas', (i) => i.status === 'suggested');
+  assert.equal(pitches.length, 2);
+  assert.ok(pitches.every((i) => i.found && i.hookOptions.length >= 2), 'pitch with hook options');
+  for (const i of pitches) await appEvent('idea.approve', { id: i.id, hook: i.hookOptions[1] });
+  const rp = await run();
+  assert.ok(Array.isArray(rp.steps.produce) && rp.steps.produce.length >= 1, JSON.stringify(rp.steps));
+  assert.ok(db.find('posts', (p) => p.status === 'ready').every((p) => p.hook === 'Neugier-Hook zwei'), 'approved hook is used');
 
   // duplicate detection
   await fs.rename(path.join(dataDir, 'clip-copy.mp4'), path.join(inbox, '20251207-again.mp4'));
@@ -93,14 +101,14 @@ test('full pipeline: inbox → analyse → stories → radar → production → 
   assert.ok((await fs.stat(path.join(dataDir, reel.assets.videoKey))).size > 10000, 'reel rendered');
 
   // hook options: pick a custom hook → re-rendered without AI
-  assert.equal(reel.hookOptions.length, 3);
+  assert.ok(reel.hookOptions.length >= 3);
   await appEvent('post.hook', { id: reel.id, hook: 'Wer Schokolade liebt, ist hier richtig', custom: true });
   const rh = await run({ only: ['hooks'] });
   assert.ok(Array.isArray(rh.steps.hooks), JSON.stringify(rh.steps));
   const hooked = db.get('posts', reel.id);
   assert.equal(hooked.hook, 'Wer Schokolade liebt, ist hier richtig');
   assert.equal(hooked.hookPending, null);
-  assert.equal(hooked.hookOptions.length, 4);
+  assert.ok(hooked.hookOptions.length >= 4);
   assert.ok(hooked.caption.startsWith('Wer Schokolade liebt'));
   assert.equal(hooked.plan.segments[0].text.content, 'Wer Schokolade liebt, ist hier richtig');
   assert.ok(hooked.version === reel.version + 1);

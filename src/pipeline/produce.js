@@ -1,6 +1,6 @@
 // Production: the AI "director" chooses material, dramaturgy, cuts, motion,
 // typography, caption, music and timing; then the renderer builds the assets.
-import { passesFilter } from './radar.js';
+import { lisaApproved } from './radar.js';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -20,10 +20,17 @@ const DIRECTOR = () => `Du bist Creative Director, Cutterin und Motion Designeri
 Handwerk:
 - Die ersten 1–2 Sekunden entscheiden: stärkstes Bild + Hook-Text, der ohne Kontext neugierig macht (Nicht-Follower!). Kein Logo-Intro, keine Begrüßung.
 - Dramaturgie: Einstieg → Aufbau/Spannung → Höhepunkt/Ergebnis → ruhiger Ausklang. Jede Einstellung hat eine Aufgabe.
-- Bewusste Schnitte: Rhythmus variieren (schnelle Details 0,6–1,2 s, ruhige Totalen 2–3,5 s). Schnitte auf Bewegung, Match-Cuts wo möglich. Harte Schnitte als Standard; weiche Übergänge nur, wo sie Bedeutung tragen (Zeitsprung, Stimmungswechsel).
-- Motion: Fotos bekommen dezente Kamerabewegung (push-in, pull-out, pan-left/right/up, static) passend zum Motiv; nicht jede Einstellung gleich.
-- Typografie nach dem Design-Workbook (unten): Text pur oben links, keine Kästen; Hook-Bausteine label/feeling/connector/highlight nutzen, wo sie das Gefühl tragen; danach höchstens wenige Einblendungen (step mit Zahl, label, end). Kein Text auf jedem Clip.
-- Was Lisa selbst zu einem Medium notiert hat („Lisa sagt dazu“), ist echt und darf – in ihrer Stimme – in Caption und Einblendungen vorkommen.
+- Rhythmus: gleichmäßig, ruhig, edel – keine sprunghaften Wechsel zwischen viel zu kurz und viel zu lang. Bilder ohne Text 1,4–1,8 s (inkl. Überblendung), Einstellungen mit Text so lang, dass man ihn entspannt liest (2,4–3,2 s). Standard-Übergang „fade“ (weiche Überblendung); „cut“ nur bewusst auf Bewegung; „fadewhite“ nur direkt nach einem Stanz-Intro. Keine Slide-/Wisch-Effekte.
+- Videos dürfen leicht verlangsamt laufen (speed 0.85) – das wirkt ruhiger und hochwertiger; bei Bewegung (Pferde, Menschen gehen) Momente wählen, in denen das Motiv ganz und gut sichtbar im Bild ist.
+- Ton (sound): nur Originalgeräusche, die die Geschichte tragen (z. B. Pferdegetrappel, Knistern) – dort sound=true; sonst sound=false. Lisa legt Musik drüber.
+- Motion: Fotos bekommen dezente Kamerabewegung (push-in, pull-out, pan-left/right/up, static); sanft, nicht hektisch.
+- Typografie nach dem Design-Workbook (unten): Text pur oben links, keine Kästen. Text-Stile:
+  · hook/step/label/end wie bisher (Hook-Bausteine label/feeling/connector/highlight).
+  · knockout = Stanz-Intro für den ersten Clip: label (z. B. "WENN") + feeling (EIN großes Wort, darf mit Bindestrich in zwei Zeilen stehen, z. B. "Weih-nachten") + connector (z. B. "ein Ort wäre …"). Die Fläche ist Papier; durch die Buchstaben sieht man das Video, am Ende Zoom durch einen Buchstaben ins Bild. Höchstens einmal pro Reel, nur wenn der Hook es trägt.
+  · reveal = Auflösung: connector (z. B. "… dann wär's") + highlight (das EINE Wort auf der Form, z. B. "Salzburg.").
+  · counter = Zähler am Ende: label (z. B. "WEIHNACHTSGEFÜHL") + number als Endwert (z. B. "10/10."); danach Herz und „Lisa“.
+  Danach höchstens wenige Einblendungen. Kein Text auf jedem Clip. Teaser-Regel beachten: zwischen Teaser und Auflösung kein anderer Text.
+- Lisas Notizen („Lisa sagt dazu“) sind echte Informationen und Input für Inhalt und Caption – aber nie wörtlich als Hook oder Einblendung übernehmen; Hooks wecken Neugier und kommen aus dem Mehrwert für Fremde.
 - Texte nur auf Basis des Materials, der Idee und von Lisas Notizen. KEINE erfundenen Erlebnisse, Gefühle, Zitate oder Fakten (Preise, Öffnungszeiten etc. nur wenn im Material sichtbar oder von Lisa genannt).
 - Bildausschnitt: Geh nah ran. Das Motiv (Tresen, Detail, Person) soll das Hochformat füllen – setze focusX/focusY genau aufs Motiv und nutze zoom (1.2–1.8 für Details und Fotos, 1.0–1.3 für Videos), statt viel leeren Rand zu zeigen. Totale nur bewusst als Einordnung.
 - Keine Aufnahme doppelt: Jedes Medium (jedes M) kommt in einem Reel höchstens EINMAL vor – auch nicht mit einem anderen Ausschnitt oder Zeitpunkt desselben Videos. Bei Carousels steht jedes Foto nur auf einer Slide. Lieber ein kürzeres Reel als Wiederholungen.
@@ -40,7 +47,7 @@ ${brandBrief()}
 ${learningsBrief()}`;
 
 const TEXT = S.obj({
-  style: S.enum(['hook', 'step', 'label', 'end', 'none'], 'hook = Einstieg (0–2 s) · step = Schritt mit Zahl · label = nur Versalien-Zeile · end = Ausblick mit Herz + „Lisa“ · none = kein Text'),
+  style: S.enum(['hook', 'knockout', 'reveal', 'step', 'label', 'counter', 'end', 'none'], 'hook = Einstieg (0–2 s) · knockout = Stanz-Intro (label + feeling + connector) · reveal = Auflösung (connector + highlight auf der Form) · step = Schritt mit Zahl · label = nur Versalien-Zeile · counter = Zähler (label + number als Endwert) · end = Ausblick mit Herz + „Lisa“ · none = kein Text'),
   label: S.str('Label: 1–3 Wörter, Versalien (Serie/Ort, z. B. "PROJEKTCHEN", "EIN BISSCHEN"), sonst leer'),
   number: S.str('Zahl in Fraunces Light (z. B. "01", "07", "Nº 08"), sonst leer'),
   feeling: S.str('nur hook: das EINE Gefühls-Wort/kurze Zeile in Fraunces Semibold, z. B. "Kindheit," – sonst leer'),
@@ -48,6 +55,7 @@ const TEXT = S.obj({
   title: S.str('Titel/Hook-Satz in Manrope Bold, kurz (bei hook ohne feeling: der Hook-Text), sonst leer'),
   highlight: S.str('genau EIN Highlight-Wort (aus title, oder nach feeling/connector die Pointe), sonst leer'),
   body: S.str('nur step: ein kurzer erklärender Satz, sonst leer'),
+  surface: S.enum(['papier', 'schnee'], 'nur knockout: Fläche, aus der das Wort gestanzt ist – schnee passt zu Winter/Weihnachten, sonst papier'),
 });
 const REEL_SCHEMA = S.obj({
   title: S.str('Arbeitstitel'),
@@ -58,13 +66,15 @@ const REEL_SCHEMA = S.obj({
   segments: S.arr(S.obj({
     mediaRef: S.str('z. B. M3'),
     start: S.num('Startsekunde im Video (0 bei Fotos)'),
-    duration: S.num('Länge in Sekunden (0.6–4)'),
+    duration: S.num('Länge in Sekunden im fertigen Reel (1.2–3.5)'),
     motion: S.enum(['push-in', 'pull-out', 'pan-left', 'pan-right', 'pan-up', 'static']),
     focusX: S.num('0–1'),
     focusY: S.num('0–1'),
     zoom: S.num('Bildausschnitt: 1 = ganzes Bild, 1.2–1.8 = näher ans Motiv (Fokuspunkt)'),
     text: TEXT,
-    transition: S.enum(['cut', 'fade', 'dissolve', 'slide', 'zoom']),
+    transition: S.enum(['fade', 'cut', 'fadewhite'], 'Übergang VOR dieser Einstellung: fade = weiche Überblendung (Standard), cut = harter Schnitt, fadewhite = nur nach einem Stanz-Intro'),
+    speed: S.num('Video-Tempo: 1 = normal, 0.85 = leicht verlangsamt (ruhiger); Fotos 1'),
+    sound: S.bool('Originalton dieser Einstellung behalten (nur wenn er die Geschichte trägt, z. B. Pferdegetrappel)'),
     purpose: S.str('Aufgabe dieser Einstellung in der Dramaturgie'),
   })),
   cover: S.obj({ mediaRef: S.str(), frameTime: S.num('Sekunde bei Video, sonst 0'), number: S.str('Zahl (z. B. Serien-Nummer) oder leer'), label: S.str('Serie/Ort in Versalien oder leer'), title: S.str('Cover-Titel in Manrope, max. 5 Wörter'), highlight: S.str('EIN Wort aus dem Titel auf der Highlight-Form'), focusX: S.num(), focusY: S.num(), zoom: S.num('1–1.8') }),
@@ -131,7 +141,8 @@ async function directorCall(idea, media, post) {
     text: `# Auftrag
 Format: ${format === 'reel' ? 'Reel 9:16, 7–25 Sekunden, ohne Musikspur (Musik kommt in Instagram dazu)' : 'Carousel 4:5, 5–10 Slides'}
 Idee: ${idea.title} – ${idea.idea}
-Hook-Vorschlag aus dem Radar: ${idea.hook}
+${idea.approvedHook ? `VON LISA FREIGEGEBENER HOOK (exakt so verwenden, nicht umformulieren; er ist „hook“ und die erste hookOptions): „${idea.approvedHook}“` : `Hook-Vorschlag aus dem Radar: ${idea.hook}`}${idea.lisaPitchNote ? `\nLisas Anmerkung zum Pitch: „${idea.lisaPitchNote}“` : ''}
+Wer zuschaut, bekommt: ${idea.storyLine || '–'}
 Zielgruppe: ${idea.audience}
 Mehrwert: ${idea.value}
 Geplanter Termin: ${idea.plannedDate || idea.recommendedDate} ${idea.plannedTime || idea.recommendedTime || ''}${storyNotes.length ? `\nLisas Notizen zur Story (echt, in ihrer Stimme nutzbar): ${storyNotes.join(' | ')}` : ''}${revision}
@@ -323,10 +334,11 @@ async function renderPlan(format, plan, refs, dir) {
       }
       used.add(m.id);
       const duration = clamp(s.duration, 0.6, 4.5);
-      const start = m.kind === 'video' ? clamp(s.start, 0, Math.max(0, m.duration - duration - 0.05)) : 0;
+      const speed = m.kind === 'video' ? clamp(Number(s.speed) || 1, 0.75, 1.25) : 1;
+      const start = m.kind === 'video' ? clamp(s.start, 0, Math.max(0, m.duration - duration * speed - 0.05)) : 0;
       segments.push({
-        kind: m.kind, file: await localFile(m, dir, cache), mediaId: m.id,
-        start, duration: m.kind === 'video' ? Math.min(duration, m.duration - start) : duration, maxDuration: m.kind === 'video' ? Math.max(0, m.duration - start - 0.05) : 4,
+        kind: m.kind, file: await localFile(m, dir, cache), mediaId: m.id, speed, sound: !!s.sound,
+        start, duration: m.kind === 'video' ? Math.min(duration, (m.duration - start) / speed) : duration, maxDuration: m.kind === 'video' ? Math.max(0, (m.duration - start - 0.05) / speed) : 4,
         motion: s.motion, focusX: s.focusX, focusY: s.focusY, zoom: s.zoom, transition: s.transition,
         text: s.text && s.text.style !== 'none' && [s.text.label, s.text.number, s.text.feeling, s.text.connector, s.text.title, s.text.highlight, s.text.body, s.text.content].some((x) => String(x || '').trim()) ? s.text : null,
       });
@@ -334,8 +346,12 @@ async function renderPlan(format, plan, refs, dir) {
     if (!segments.length) throw new Error('Regieplan ohne gültige Segmente');
     stretchToMinimum(segments, 7);
     const cm = refs.get(plan.cover.mediaRef) || refs.get(plan.segments[0].mediaRef);
+    // a knockout on snow uses Lisa's own snow photo (assets/surfaces/schnee.jpg in the data repo)
+    const ko = segments.find((sg) => sg.text?.style === 'knockout');
+    let surface = null;
+    if (ko?.text?.surface === 'schnee') surface = await storage.get('assets/surfaces/schnee.jpg').catch(() => null);
     const out = await renderReel({
-      kicker: plan.kicker, segments,
+      kicker: plan.kicker, segments, surface,
       cover: { kind: cm.kind, file: await localFile(cm, dir, cache), frameTime: plan.cover.frameTime, title: plan.cover.title, number: plan.cover.number, label: plan.cover.label, highlight: plan.cover.highlight, focusX: plan.cover.focusX, focusY: plan.cover.focusY, zoom: plan.cover.zoom },
     }, dir);
     return { ...out, mediaIds: [...new Set(segments.map((s) => s.mediaId))] };
@@ -383,6 +399,11 @@ export async function produce(ideaId, { postId } = {}) {
     db.patch('posts', post.id, { step: 'Regie & Schnittplan' });
     const { plan, refs } = await directorCall(idea, media, post);
     plan.refMap = Object.fromEntries([...refs].map(([r, m]) => [r, m.id]));
+    const loose = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    if (idea.approvedHook && !post.revisionRequest) {
+      if (loose(plan.hook) === loose(idea.approvedHook)) plan.hook = idea.approvedHook;
+      else Object.assign(plan, swapHook(plan, idea.format, plan.hook, idea.approvedHook));
+    }
     alignToHook(plan, idea.format);
 
     db.patch('posts', post.id, { step: idea.format === 'reel' ? 'Rendering Reel' : 'Rendering Slides' });
@@ -440,7 +461,8 @@ export function nextToProduce() {
   const revision = db.find('posts', (p) => p.status === 'revising')[0];
   if (revision) return { ideaId: revision.ideaId, postId: revision.id };
   if (waiting >= Number(db.setting('production').maxReady || 4)) return null;
-  const idea = db.find('ideas', (i) => i.status === 'planned' && (i.productionErrors || 0) < 2 && passesFilter(i))
+  // only pitches Lisa approved are produced
+  const idea = db.find('ideas', (i) => i.status === 'planned' && lisaApproved(i) && (i.productionErrors || 0) < 2)
     .sort((a, b) => (a.plannedDate || '9') < (b.plannedDate || '9') ? -1 : 1)[0];
   return idea ? { ideaId: idea.id } : null;
 }

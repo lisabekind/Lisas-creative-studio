@@ -32,7 +32,7 @@ export async function updateLearnings() {
   if (!fb.length && !metrics.length) return 0;
 
   const fbText = fb.map((f) => {
-    const p = db.get('posts', f.postId);
+    const p = db.get('posts', f.postId) || (f.ideaId && db.get('ideas', f.ideaId));
     return `- ${f.action.toUpperCase()} „${p?.title || '?'}“ (${p?.format}) ${f.comment ? `Kommentar: „${f.comment}“` : ''} ${f.reason ? `Grund: ${f.reason}` : ''}\n  Hook war: „${p?.hook || ''}“`;
   }).join('\n');
   const perfText = metrics.map((m) => {

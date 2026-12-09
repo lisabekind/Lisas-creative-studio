@@ -48,7 +48,8 @@ const localApply = {
   'post.recaption': (e) => { const p = get('posts', e.id); if (p) patch('posts', e.id, { recaptionPending: true, ...(p.status === 'approved' ? { status: 'ready' } : {}) }); },
   'post.hook': (e) => { const p = get('posts', e.id); if (!p) return; const opts = [...(p.hookOptions || [p.hook]).filter(Boolean)]; if (!opts.some((o) => o.toLowerCase() === e.hook.toLowerCase())) opts.push(e.hook); const pend = e.hook === p.hook ? null : e.hook; patch('posts', e.id, { hookOptions: opts, hookPending: pend, step: pend ? 'Hook wird eingebaut' : null, ...(pend && p.status === 'approved' ? { status: 'ready' } : {}) }); },
   'post.posted': (e) => patch('posts', e.id, { status: 'published', publishedManually: true, publishedAt: e.at, permalink: e.permalink || null }),
-  'idea.plan': (e) => { const i = get('ideas', e.id); if (i) patch('ideas', e.id, { status: 'planned', plannedDate: e.date || i.recommendedDate, plannedTime: e.time || i.recommendedTime || '18:30' }); },
+  'idea.approve': (e) => { const i = get('ideas', e.id); if (i) patch('ideas', e.id, { status: e.format === 'story' ? 'story' : e.date ? 'planned' : 'accepted', format: e.format || i.format, hook: e.hook || i.hook, approvedHook: e.hook || i.hook, lisaApproved: true, ...(e.date ? { plannedDate: e.date, plannedTime: e.time || i.recommendedTime || '18:30' } : {}) }); },
+  'idea.plan': (e) => { const i = get('ideas', e.id); if (i) patch('ideas', e.id, { status: 'planned', lisaApproved: true, plannedDate: e.date || i.recommendedDate, plannedTime: e.time || i.recommendedTime || '18:30' }); },
   'idea.discard': (e) => patch('ideas', e.id, { status: 'discarded' }),
   'idea.unplan': (e) => patch('ideas', e.id, { status: 'suggested', plannedDate: null }),
   'idea.move': (e) => patch('ideas', e.id, { plannedDate: e.date, ...(e.time ? { plannedTime: e.time } : {}) }),
@@ -153,7 +154,7 @@ const routes = [
     const st = byStatus(q.get('status'));
     return find('ideas', (i) => (st ? st.includes(i.status) : i.status !== 'discarded')).sort((a, b) => (b.reachPotential || 0) - (a.reachPotential || 0)).map(ideaCard);
   }],
-  ['POST', /^\/api\/ideas\/([^/]+)\/(plan|discard|unplan|move|format)$/, async (q, b, [, id, action]) => {
+  ['POST', /^\/api\/ideas\/([^/]+)\/(approve|plan|discard|unplan|move|format)$/, async (q, b, [, id, action]) => {
     if (!get('ideas', id)) throw err('Nicht gefunden', 404);
     await send(`idea.${action}`, { id, ...b });
     return ideaCard(get('ideas', id));

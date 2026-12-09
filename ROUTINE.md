@@ -63,11 +63,15 @@ Unten steht `APP` für den Code-Ordner und `DATA` für den Daten-Ordner. Die Ord
   - Hooks sind konkret und überraschend und stimmen mit dem Material überein.
   - Captions klingen nach Lisa: warm, persönlich, kein Marketingsprech.
   - Keine erzwungenen Community-Fragen.
+- **Lisa entscheidet:** Ideen aus dem Radar sind Pitches. Produziert wird nur, was Lisa in der App freigegeben hat (mit ihrem Hook). Schreib `found` so, wie du es ihr persönlich vorschlagen würdest, und liefere 2–4 Hooks, die Neugier wecken.
+- **Workbook ist oberste Richtlinie:** Content-Filter, Fremden-Test, genau ein Mehrwert. Lisas Notizen sind Input, nie wörtlich als Hook. Teaser-Regel: Auflösung schnell, dazwischen kein anderer Text.
 - **Regie wie ein Profi:**
   - Starke erste 1,5 Sekunden und ein klarer Spannungsbogen.
-  - Schnitte im Rhythmus.
-  - Text nur dort, wo er erzählt.
-  - Respektiere die Safe Zones.
+  - Ruhiger, gleichmäßiger Rhythmus, weiche Überblendungen (`fade`), Videos gern leicht verlangsamt (`speed` 0.85).
+  - Ton (`sound`) nur dort, wo er die Geschichte trägt; sonst stumm.
+  - Text nur dort, wo er erzählt. Motion-Bausteine sparsam: `knockout` (Stanz-Intro, `surface` papier/schnee), `reveal` (Auflösung auf der Form), `counter` (Zähler am Ende).
+  - Respektiere die Safe Zones (oben 250, unten 340, rechts 160, links 112 px).
+- **Prüfliste für neu gerenderte Reels** (Standbilder ansehen, bevor du pushst): erste Sekunde lesbar? Teaser-Regel eingehalten? Texte in der Safe Zone und gut lesbar? Keine erkennbaren fremden Gesichter und kein Levi in Videos? Nur CD-Farben (kein Blau als Gestaltungsfarbe)? Rhythmus gleichmäßig?
 - Berücksichtige die Learnings und Lisas Feedback aus dem Auftrag: Sie haben Vorrang vor deinem Geschmack.
 
 ## Grenzen (nicht verhandelbar)

@@ -1,7 +1,7 @@
 // Service worker: app shell cache, private media from the data repository, web push.
 // Media URLs look like ./blob/<path in data repo>. They are fetched with the
 // device's GitHub key (kept in IndexedDB) and cached on the device.
-const SHELL_CACHE = 'lcs-shell-v11';
+const SHELL_CACHE = 'lcs-shell-v12';
 const MEDIA_CACHE = 'lcs-media-v1';
 const BASE = new URL('./', self.location).pathname; // e.g. /Lisas-creative-studio/
 const SHELL = ['./', 'styles.css', 'app.js', 'store.js', 'gh.js', 'fonts/Fraunces.woff2', 'fonts/Fraunces-Italic.woff2', 'fonts/Manrope.woff2', 'icons/icon-192.png'];
