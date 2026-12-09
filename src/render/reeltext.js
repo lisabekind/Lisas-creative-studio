@@ -178,11 +178,11 @@ export async function reelTextSvg(text, { accent = 'raspberry', top = TOP } = {}
     }
   }
   if (T.body && T.style !== 'hook') {
-    const s = 34;
-    gap(10);
+    const s = 46; // Lisa: every line must be easy to read on the phone
+    gap(18);
     const lines = await wrapText(T.body, FONT.text.pango, s, MAX_W - 80);
-    lines.slice(0, 3).forEach((ln, i) => { body += t(ln, L, y + s * 0.8 + i * s * 1.32, s, FONT.text, C.paper); });
-    y += s * 0.8 + (Math.min(3, lines.length) - 1) * s * 1.32;
+    lines.slice(0, 3).forEach((ln, i) => { body += t(ln, L, y + s * 0.8 + i * s * 1.25, s, FONT.text, C.paper); });
+    y += s * 0.8 + (Math.min(3, lines.length) - 1) * s * 1.25;
   }
   if (T.style === 'end') {
     gap(30);
