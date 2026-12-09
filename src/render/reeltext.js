@@ -1,6 +1,6 @@
 // Reel typography after Lisa's Design-Workbook (chapter 05 "Text pur – direkt im Bild"):
 // no boxes, no bands, no stickers – text sits freely on the slightly darkened video,
-// always top left on the 64 px line, inside the safe zone (top 250, bottom 340, right 160).
+// always top left on the 112 px line, inside the safe zone (top 250, bottom 340, right 160).
 //
 // Building blocks: Label (Manrope ExtraBold caps, +0.16 em) · Zahl (Fraunces Light, Apricot) ·
 // Gefühls-Wort (Fraunces Semibold) with Funkel-Paar · Bindeglied (Fraunces Italic, Pfirsich) ·
@@ -11,7 +11,7 @@ import { BRAND } from '../brand.js';
 import { esc, svgDoc } from './typography.js';
 
 const C = BRAND.colors;
-export const W = 1080, H = 1920, L = 64, TOP = 290, MAX_W = W - L - 160;
+export const W = 1080, H = 1920, L = 112, TOP = 290, MAX_W = W - L - 160;
 
 const widthCache = new Map();
 /** Real text width in px (Pango via sharp), plus letter spacing. */

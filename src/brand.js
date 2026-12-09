@@ -54,7 +54,7 @@ Leitsatz: „Creating things – mit Gefühl.“ Jeder Post trägt ein Gefühl (
 - Qualitätskontrolle: erste Sekunde verständlich? Mehrwert für Fremde konkret? Klingt es nach einer Freundin statt einer Marke? Pointe/Gefühl durch das Material belegt? Texte kurz und lesbar? Keine Wiederholungen, keine Werbung, keine künstliche Emotion?
 
 ## Gestaltung im Reel – Text pur, direkt im Bild
-- Keine Kästen, keine Bänder, keine Sticker auf dem Video. Video leicht abgedunkelt, Schrift frei darauf – immer oben links auf der 64-px-Linie. Safe Zone oben 250, unten 340, rechts 160 px.
+- Keine Kästen, keine Bänder, keine Sticker auf dem Video. Video leicht abgedunkelt, Schrift frei darauf – immer oben links auf der 112-px-Linie (112 px Abstand vom linken Rand). Safe Zone oben 250, unten 340, rechts 160 px.
 - Hook-Bausteine (Option, kein Zwang): Label (Versalien, leise) · Gefühls-Wort (Fraunces Semibold, groß) mit Funkel-Paar · Bindeglied (kursiv, klein) · Highlight-Wort auf der Form (Himbeere oder Apricot im Wechsel). Muster: „EIN BISSCHEN / Kindheit, / ein bisschen / Weihnachten.“ – „AUS RESTEN / Licht, / für lange / Abende.“
 - Fraunces nur für: das eine große Gefühls-Wort, Zahlen, das kursive Bindeglied, das EINE Highlight-Wort, die Signatur. Nie für Labels, erklärende Sätze oder Cover-Titel; nie mehr als ein großes Wort pro Motiv.
 - Ablauf: Cover = Zahl, Serie, Titel mit Highlight. Schritt = Zahl, Titel mit Highlight, ein Satz. Ende = Ausblick in Manrope, Herz und „Lisa“, kein Highlight.
