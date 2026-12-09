@@ -325,7 +325,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(v) ? v : a));
 async function localFile(m, dir, cache) {
   if (cache.has(m.id)) return cache.get(m.id);
   let f;
-  if (m.kind === 'video') f = await storage.toFile(m.originalKey, path.join(dir, 'src', `${m.id}${path.extname(m.originalKey)}`));
+  // videos with a child use the version with the tracked emoji sticker (maskedKey), if there is one
+  if (m.kind === 'video') { const key = m.maskedKey || m.originalKey; f = await storage.toFile(key, path.join(dir, 'src', `${m.id}${path.extname(key)}`)); }
   else {
     // re-encode as baseline JPEG: ffmpeg's decoder rejects some mozjpeg files
     f = path.join(dir, 'src', `${m.id}.jpg`);
