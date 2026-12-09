@@ -65,6 +65,7 @@ Unten steht `APP` für den Code-Ordner und `DATA` für den Daten-Ordner. Die Ord
   - Keine erzwungenen Community-Fragen.
 - **Lisa entscheidet:** Ideen aus dem Radar sind Pitches. Produziert wird nur, was Lisa in der App freigegeben hat (mit ihrem Hook). Schreib `found` so, wie du es ihr persönlich vorschlagen würdest, und liefere 2–4 Hooks, die Neugier wecken.
 - **Workbook ist oberste Richtlinie:** Content-Filter, Fremden-Test, genau ein Mehrwert. Lisas Notizen sind Input, nie wörtlich als Hook. Teaser-Regel: Auflösung schnell, dazwischen kein anderer Text.
+- **Kein Reel startet wie der letzte:** Einstiegs-Effekt, Hook-Bauart und Abschluss variieren (Liste „Einstiege der letzten Reels“ im Produktionsauftrag). Selbst entscheiden, was passt – Lisa keine Effekt-Menüs vorlegen, sondern ein entschiedenes Konzept pitchen. Bei handgeschnittenen Reels `post.opening` setzen.
 - **Regie wie ein Profi:**
   - Starke erste 1,5 Sekunden und ein klarer Spannungsbogen.
   - Ruhiger, gleichmäßiger Rhythmus, weiche Überblendungen (`fade`), Videos gern leicht verlangsamt (`speed` 0.85).

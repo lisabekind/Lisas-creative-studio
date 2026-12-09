@@ -30,6 +30,7 @@ Handwerk:
   · reveal = Auflösung: connector (z. B. "… dann wär's") + highlight (das EINE Wort auf der Form, z. B. "Salzburg.").
   · counter = Zähler am Ende: label (z. B. "WEIHNACHTSGEFÜHL") + number als Endwert (z. B. "10/10."); danach Herz und „Lisa“.
   Danach höchstens wenige Einblendungen. Kein Text auf jedem Clip. Teaser-Regel beachten: zwischen Teaser und Auflösung kein anderer Text.
+- Jeder Reel bekommt seinen EIGENEN Einstieg: nie denselben Einstiegs-Effekt (z. B. Stanz-Intro), dieselbe Hook-Bauart (z. B. Teaser „Wenn … wäre …“ → Auflösung) oder denselben Abschluss (z. B. Zähler) wie die letzten Reels (Liste im Auftrag). Entscheide selbst, was zu DIESEM Material passt – Lisa soll das nicht extra sagen müssen.
 - Lisas Notizen („Lisa sagt dazu“) sind echte Informationen und Input für Inhalt und Caption – aber nie wörtlich als Hook oder Einblendung übernehmen; Hooks wecken Neugier und kommen aus dem Mehrwert für Fremde.
 - Texte nur auf Basis des Materials, der Idee und von Lisas Notizen. KEINE erfundenen Erlebnisse, Gefühle, Zitate oder Fakten (Preise, Öffnungszeiten etc. nur wenn im Material sichtbar oder von Lisa genannt).
 - Bildausschnitt: Geh nah ran. Das Motiv (Tresen, Detail, Person) soll das Hochformat füllen – setze focusX/focusY genau aufs Motiv und nutze zoom (1.2–1.8 für Details und Fotos, 1.0–1.3 für Videos), statt viel leeren Rand zu zeigen. Totale nur bewusst als Einordnung.
@@ -122,6 +123,34 @@ function candidateMedia(idea, previous) {
     .slice(0, 24);
 }
 
+const STYLE_NAMES = { hook: 'Hook-Text', knockout: 'Stanz-Intro', reveal: 'Auflösung auf Form', step: 'Einblendung', label: 'Versalien-Zeile', counter: 'Zähler', end: 'Herz + „Lisa“' };
+/** How a reel opens and ends: post.opening (set by hand for hand-cut reels) or derived from its plan. */
+export function openingOf(p) {
+  if (p.opening) return p.opening;
+  const segs = (p.plan?.segments || []).filter((s) => s.text && s.text.style !== 'none');
+  if (!segs.length) return null;
+  const first = segs[0].text, last = segs[segs.length - 1].text;
+  const teaser = /…|\.\.\.$/.test(p.hook || '') ? ', Teaser mit Auflösung' : '';
+  return `Einstieg: ${STYLE_NAMES[first.style] || first.style}${teaser} („${p.hook}“) · Abschluss: ${STYLE_NAMES[last.style] || last.style}`;
+}
+/** The openings of the latest reels (ready, approved, published) – a new reel must not repeat them. */
+export function recentOpenings(excludeId, n = 5) {
+  return db.find('posts', (p) => p.format === 'reel' && p.id !== excludeId && ['ready', 'approved', 'scheduled', 'published'].includes(p.status))
+    .sort((a, b) => String(b.producedAt || b.updatedAt || '').localeCompare(String(a.producedAt || a.updatedAt || '')))
+    .slice(0, n).map(openingOf).filter(Boolean);
+}
+/** Safety net: an effect used to open one of the latest reels is not used again as the opening. */
+function varyOpening(plan, openings) {
+  const first = plan.segments?.find((s) => s.text && s.text.style !== 'none');
+  if (!first) return;
+  const used = (style) => openings.some((o) => o.startsWith(`Einstieg: ${STYLE_NAMES[style]}`));
+  if (first.text.style === 'knockout' && used('knockout')) {
+    const t = first.text;
+    first.text = { ...t, style: 'hook', title: plan.hook || [t.label, t.feeling, t.connector].filter(Boolean).join(' '), feeling: '', connector: '', surface: 'papier' };
+    if (plan.segments[1]?.transition === 'fadewhite') plan.segments[1].transition = 'fade';
+  }
+}
+
 async function directorCall(idea, media, post) {
   const refs = new Map();
   const content = [];
@@ -149,6 +178,8 @@ Geplanter Termin: ${idea.plannedDate || idea.recommendedDate} ${idea.plannedTime
 
 Verwende nur die Medien M1–M${media.length}, jedes höchstens einmal. ${format === 'reel' ? 'Bei Videos: start + duration müssen innerhalb der Videolänge liegen.' : ''}`,
   });
+  const openings = recentOpenings(post?.id);
+  if (format === 'reel' && openings.length) content.push({ type: 'text', text: `# Einstiege der letzten Reels – NICHT wiederholen (weder Effekt noch Hook-Bauart noch Abschluss)\n${openings.map((o) => `- ${o}`).join('\n')}` });
   const plan = await aiJson({
     purpose: format === 'reel' ? 'produktion-reel' : 'produktion-carousel',
     key: `produce-${post.id}-v${(post.version || 0) + 1}`,
@@ -404,6 +435,7 @@ export async function produce(ideaId, { postId } = {}) {
       if (loose(plan.hook) === loose(idea.approvedHook)) plan.hook = idea.approvedHook;
       else Object.assign(plan, swapHook(plan, idea.format, plan.hook, idea.approvedHook));
     }
+    if (idea.format === 'reel') varyOpening(plan, recentOpenings(post.id));
     alignToHook(plan, idea.format);
 
     db.patch('posts', post.id, { step: idea.format === 'reel' ? 'Rendering Reel' : 'Rendering Slides' });

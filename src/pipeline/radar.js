@@ -89,6 +89,7 @@ Prinzipien:
 - Oberste Richtlinie ist das Design-Workbook mit Content-Filter, Fremden-Test und genau EINEM primären Mehrwert. Erst prüfen, dann Hooks entwickeln.
 - Lisas Notizen sind Input (Fakten, Erlebnisse, ihre Perspektive) – nie wörtlich als Hook oder Titel übernehmen. Hooks entstehen aus dem Mehrwert für Fremde und wecken Neugier (z. B. „Wenn Weihnachten ein Ort wäre …“ statt „Die schönste Weihnachtszeit, die ich je hatte“). Kitsch und Superlative fliegen raus.
 - Teaser-Regel: Wenn ein Hook etwas anteasert, muss die Auflösung schnell kommen – dazwischen keine anderen Texte, höchstens wenige kurze Bilder.
+- Abwechslung: Hooks dürfen nicht die Bauart der zuletzt freigegebenen Beiträge kopieren (z. B. nicht wieder „Wenn … wäre …“, wenn das gerade lief). Jede Idee bekommt einen eigenen Einstieg, der zu ihrem Material passt.
 - Jede Idee ist ein Pitch an Lisa: Sie entscheidet, ob und mit welchem Hook produziert wird. Schreib „found“ so, wie du es ihr persönlich vorschlagen würdest.
 - Format-Vorschlag ehrlich: Reel oder Carousel nur ab 8/10 im Content-Filter; Material, das keinen eigenen Beitrag trägt, als Story vorschlagen.
 - Abwechslung über die Content-Säulen.
