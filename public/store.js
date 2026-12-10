@@ -355,8 +355,18 @@ const routes = [
   ['POST', /^\/api\/push\/subscribe$/, async (q, b) => { await send('push.subscribe', { subscription: b, ua: navigator.userAgent }); }],
 ];
 
+// a second tap on the same button while the first request is still running is ignored
+const inflight = new Map();
 export async function api(path, opts = {}) {
   const method = opts.method || (opts.body ? 'POST' : 'GET');
+  if (method === 'GET') return run(path, opts, method);
+  const key = `${method} ${path} ${JSON.stringify(opts.body || {})}`;
+  if (inflight.has(key)) return inflight.get(key);
+  const pr = run(path, opts, method).finally(() => setTimeout(() => inflight.delete(key), 1500));
+  inflight.set(key, pr);
+  return pr;
+}
+async function run(path, opts, method) {
   const [p, qs] = path.split('?');
   for (const [m, re, fn] of routes) {
     if (m !== method) continue;
