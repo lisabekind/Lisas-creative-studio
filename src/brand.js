@@ -47,6 +47,15 @@ Leitsatz: „Creating things – mit Gefühl.“ Jeder Post trägt ein Gefühl (
 - Was rausfliegt: „Drei Lichtermomente für deine Seele“ (keine Aussage), „Dieses DIY wird dein Leben verändern“ (Werbung), „Mit ganz viel Liebe und Magie“ (austauschbar), „Was ist euer Lieblings-DIY?“ (erzwungene Community-Frage). Lieber ein beobachtbares Detail, ein echter Gedanke oder gar kein Text.
 - Beispiele: „24 Kugeln statt 24 Türchen.“ · „Ich bin dann mal offline.“ (Schlafmaske, danach laufender Drucker – nur wenn das Material es zeigt) · „Weihnachtsgefühl: 10/10.“ (persönliche Beobachtung statt Sehenswürdigkeiten-Liste).
 
+## Schreiben wie ein Mensch, nicht wie eine KI (Captions, Einblendungen, Hooks)
+- Schreib wie eine erfahrene menschliche Redakteurin, die Lisas Stimme kennt, nicht wie eine KI. Prüffrage: Würde Lisa das genau so einer Freundin beim Kaffee erzählen? Laut lesen, was gestelzt klingt, fliegt raus.
+- Natürlicher Gedankenfluss: unterschiedliche Satzlängen, auch mal ein kurzer Satz ohne Verb, natürliche Pausen. Nicht perfekt, aber klar. Umgangssprache, wie Lisa sie benutzt („wär's“, „mega“, „irgendwie“, „Schoki“), ist erwünscht.
+- Keine Symmetrie und keine Formeln: Absätze nicht gleich lang, nicht jede Aufzählung mit genau drei Dingen, nicht jede Zeile nach dem Muster „X: Y“, keine rhetorische Frage mit sofortiger Antwort, kein „Fazit:“.
+- Typische KI-Muster vermeiden: „Ganz ehrlich:“, „Mehr als nur …“, „nicht nur …, sondern auch …“, „Egal ob … oder …“, „Hier trifft … auf …“, „eintauchen“, „ein wahres Paradies“, „pure Magie“, „ein echtes Highlight“, „Zudem“, „Darüber hinaus“, „Letztendlich“, „Es ist kein Geheimnis“. Gedankenstriche (–) höchstens einmal pro Text, nicht als Dauer-Stilmittel.
+- Nichts übererklären: Den Lesenden zutrauen, dass sie mitdenken. Keine Zusammenfassung am Ende, keine perfekte Ausgewogenheit (Vorteil, Nachteil, Fazit).
+- Alltagssprache statt Corporate-Ton: keine Marketingwörter, keine „unnatürliche Klarheit“. Eine konsistente Stimme mit natürlichen Tonwechseln – ein trockener Halbsatz neben einem warmen ist gut.
+- Leser zuerst: nicht optimiert, nicht belehrend. Lieber eine echte Beobachtung oder ein ehrlicher Halbsatz als ein glatt polierter Absatz.
+
 ## Reel-Dramaturgie – eine kleine Geschichte statt einer Clip-Sammlung
 - 0–2 s Einstieg: klarer visueller Reiz + verständlicher Hook (Ergebnisdetail, Bewegung, Kontrast oder konkrete Frage). Kein unscharfer Zoom, keine Logo-Einleitung. Der Hook darf neugierig machen, muss aber ehrlich einlösbar sein.
 - Entwicklung: nur Schritte, die Verständnis, Spannung oder Gefühl weiterbringen; Detail und Totale abwechseln; keine künstlichen Übergänge oder Effekte ohne Funktion.

@@ -72,6 +72,7 @@ Unten steht `APP` für den Code-Ordner und `DATA` für den Daten-Ordner. Die Ord
   - Ton (`sound`) nur dort, wo er die Geschichte trägt; sonst stumm.
   - Text nur dort, wo er erzählt. Motion-Bausteine sparsam: `knockout` (Stanz-Intro, `surface` papier/schnee), `reveal` (Auflösung auf der Form), `counter` (Zähler am Ende).
   - Respektiere die Safe Zones (oben 250, unten 340, rechts 160, links 112 px).
+- **Texte wie ein Mensch, nicht wie eine KI:** Captions, Einblendungen und Hooks vor dem Einreichen laut lesen. Keine KI-Muster („Ganz ehrlich:“, „nicht nur … sondern auch“, Dreier-Listen überall, „X: Y“-Zeilen), Gedankenstrich höchstens einmal, unterschiedliche Satzlängen, Alltagssprache wie Lisa sie spricht (Workbook-Abschnitt „Schreiben wie ein Mensch“).
 - **Prüfliste für neu gerenderte Reels** (Standbilder ansehen, bevor du pushst): erste Sekunde lesbar? Teaser-Regel eingehalten? Texte in der Safe Zone und gut lesbar? Keine erkennbaren fremden Gesichter und kein Levi in Videos? Nur CD-Farben (kein Blau als Gestaltungsfarbe)? Rhythmus gleichmäßig?
 - Berücksichtige die Learnings und Lisas Feedback aus dem Auftrag: Sie haben Vorrang vor deinem Geschmack.
 
