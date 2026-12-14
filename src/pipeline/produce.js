@@ -39,7 +39,7 @@ Handwerk:
 - Der Hook benennt alles: Arbeitstitel = Hook, Cover-Titel = Hook, erste Caption-Zeile = Hook. Keine zusätzlichen, abweichenden Titel.
 - Hooks: Liefere genau 3 klar unterschiedliche Hook-Varianten (max. 8 Wörter, z. B. Zielgruppen-Ansprache wie „Wer Schokolade liebt, ist hier richtig“, Neugier, konkreter Nutzen). Die stärkste ist „hook“ und steht auch in „hookOptions“ an erster Stelle.
 - Caption und Einblendungen nach „Schreiben wie ein Mensch, nicht wie eine KI“ im Workbook (keine KI-Muster, keine Symmetrie, natürliche Satzlängen, Gedankenstrich höchstens einmal).
-- Caption: erste Zeile trägt das Gefühl (= Hook), dann 2–4 kurze Absätze in Lisas Stimme (Ich-Perspektive, wie einer Freundin erzählt, konkret statt Superlative), ohne erfundene Erlebnisse; KEINE Community-Frage, kein CTA; 3–6 spezifische Hashtags am Ende.
+- Caption: erste Zeile trägt das Gefühl (= Hook), dann 2–4 kurze Absätze in Lisas Stimme (Ich-Perspektive, wie einer Freundin erzählt, konkret statt Superlative), ohne erfundene Erlebnisse; KEINE Community-Frage, kein CTA; KEINE Hashtags (Suchbegriffe stehen natürlich im Text).
 - Musik: Instagram-Musik wird beim Posten in der App gewählt. Empfiehl Stimmung, Tempo (BPM), Genre und konkrete Suchbegriffe für die Instagram-Musiksuche; optional 2–3 Beispiel-Titel als Richtung.
 - Datenschutz: Verwende nur die angebotenen Medien (sie sind bereits geprüft). Levis Gesicht ist auf Fotos mit einem kleinen, lustigen Emoji abgedeckt – das gehört so (auf Fotos ist das kein „Sticker auf dem Video“ im Sinne des Workbooks), nicht kommentieren oder wegschneiden; der Sticker muss ganz im Bild bleiben. Nenne Lisas Sohn in öffentlichen Texten nie beim Namen. Andere Gesichter sind auf Fotos weichgezeichnet; in Videos geht das nicht – wähle dort Momente ohne erkennbare fremde Gesichter und ohne Levi. Wohnort bleibt vage.
 
@@ -80,7 +80,7 @@ const REEL_SCHEMA = S.obj({
     purpose: S.str('Aufgabe dieser Einstellung in der Dramaturgie'),
   })),
   cover: S.obj({ mediaRef: S.str(), frameTime: S.num('Sekunde bei Video, sonst 0'), number: S.str('Zahl (z. B. Serien-Nummer) oder leer'), label: S.str('Serie/Ort in Versalien oder leer'), title: S.str('Cover-Titel in Manrope, max. 5 Wörter'), highlight: S.str('EIN Wort aus dem Titel auf der Highlight-Form'), focusX: S.num(), focusY: S.num(), zoom: S.num('1–1.8') }),
-  caption: S.str('vollständige Caption inkl. Hashtags am Ende'),
+  caption: S.str('vollständige Caption ohne Hashtags'),
   music: S.obj({ mood: S.str(), bpm: S.str(), genre: S.str(), searchTerms: S.arr(S.str()), examples: S.arr(S.str()), reason: S.str() }),
   publish: S.obj({ date: S.str('YYYY-MM-DD'), time: S.str('HH:MM'), reason: S.str() }),
   editorNotes: S.str('warum diese Schnitt- und Gestaltungsentscheidungen'),
@@ -102,7 +102,7 @@ const CAROUSEL_SCHEMA = S.obj({
     zoom: S.num("1 = ganzes Bild, 1.2–1.8 = näher ans Motiv"),
     purpose: S.str(),
   })),
-  caption: S.str('vollständige Caption inkl. Hashtags am Ende'),
+  caption: S.str('vollständige Caption ohne Hashtags'),
   music: S.obj({ mood: S.str(), bpm: S.str(), genre: S.str(), searchTerms: S.arr(S.str()), examples: S.arr(S.str()), reason: S.str() }),
   publish: S.obj({ date: S.str('YYYY-MM-DD'), time: S.str('HH:MM'), reason: S.str() }),
   editorNotes: S.str(),
@@ -289,7 +289,7 @@ export async function applyHook(postId) {
   }
 }
 
-const CAPTION_SCHEMA = S.obj({ caption: S.str('vollständige Caption inkl. Hashtags am Ende; erste Zeile = Hook') });
+const CAPTION_SCHEMA = S.obj({ caption: S.str('vollständige Caption ohne Hashtags; erste Zeile = Hook') });
 
 /** Lisa asked for a caption that fits the (new) hook. */
 export async function rewriteCaption(postId) {
@@ -310,7 +310,7 @@ Konzept: ${post.concept || ''}
 Idee: ${idea.idea || ''} · Zielgruppe: ${idea.audience || ''} · Mehrwert: ${idea.value || ''}
 Material: ${media.map((m) => `${m.kind}: ${m.analysis?.description || ''}${m.lisaNote ? ` (Lisa sagt dazu: „${m.lisaNote.replace(/\s+/g, ' ').slice(0, 400)}“)` : ''}`).join(' | ')}
 
-Bisherige Caption (Fakten und Hashtags gern übernehmen, nichts erfinden):
+Bisherige Caption (Fakten gern übernehmen, Hashtags weglassen, nichts erfinden):
 ${post.caption}`,
   });
   const caption = String(res.caption || '').trim();

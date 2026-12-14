@@ -103,7 +103,7 @@ export const DEFAULT_BRAND_PROFILE = {
     'Keine erzwungenen Community-Fragen ("Was meint ihr?" o. ä.).',
     'Levis Gesicht auf Fotos immer mit einem lustigen Emoji abdecken, andere Gesichter weichzeichnen; Levi nie beim Namen nennen. Wohnort bleibt vage.',
     'Keine generischen KI-Bilder, keine Stock-Ästhetik, keine austauschbaren Templates.',
-    'Hashtags sparsam (3–6), spezifisch statt generisch.',
+    'Keine Hashtags in Captions. Die Caption nennt die Dinge, nach denen Leute suchen würden, ganz natürlich im Text.',
   ].join('\n'),
   focusThemes: ['Schoko-Hotel', 'Weihnachtsmarkt Westerstede', 'Weihnachten in Salzburg', 'DIY- und 3D-Druck-Projekte'],
   extraNotes: '',
