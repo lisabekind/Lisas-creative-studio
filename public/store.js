@@ -241,7 +241,7 @@ const routes = [
   ['PUT', /^\/api\/media\/([^/]+)\/note$/, async (q, b, [, id]) => { await send('media.note', { id, text: String(b.text || '').slice(0, 3000) }); }],
   ['GET', /^\/api\/uploads$/, async () => {
     let waiting = [];
-    try { waiting = (await gh.listDir('inbox')).filter((f) => f.type !== 'dir' && !f.name.startsWith('.') && !f.name.endsWith('.context.json')).map((f) => f.name.replace(/^\d{8,}[-_]([0-9a-f]{4}-)?/, '')); } catch { /* offline */ }
+    try { waiting = (await gh.listDir('inbox')).filter((f) => f.type !== 'dir' && !f.name.startsWith('.') && !f.name.endsWith('.context.json') && !/\.part-(?!001-)\d{3}-of-\d{3}$/.test(f.name)).map((f) => f.name.replace(/\.part-\d{3}-of-\d{3}$/, '').replace(/^\d{8,}[-_]([0-9a-f]{4}-)?/, '')); } catch { /* offline */ }
     const posts = find('posts', (p) => p.status !== 'discarded');
     const items = all('media').sort((a, b) => ((a.uploadedAt || a.createdAt || '') < (b.uploadedAt || b.createdAt || '') ? 1 : -1)).map((m) => {
       const usedIn = posts.filter((p) => (p.mediaIds || []).includes(m.id)).map((p) => ({ id: p.id, title: p.title, status: p.status }));
@@ -287,7 +287,7 @@ const routes = [
     return postCard(get('posts', id));
   }],
   ['GET', /^\/api\/inbox$/, async () => {
-    const files = (await gh.listDir('inbox')).filter((f) => f.type !== 'dir' && !f.name.startsWith('.') && !f.name.endsWith('.context.json'));
+    const files = (await gh.listDir('inbox')).filter((f) => f.type !== 'dir' && !f.name.startsWith('.') && !f.name.endsWith('.context.json') && !/\.part-(?!001-)\d{3}-of-\d{3}$/.test(f.name));
     return { count: files.length, run: studioRun() };
   }],
   ['PUT', /^\/api\/stories\/([^/]+)\/note$/, async (q, b, [, id]) => { if (!get('stories', id)) throw err('Nicht gefunden', 404); await send('story.note', { id, text: String(b.text || '').slice(0, 3000) }); }],
@@ -381,12 +381,21 @@ async function run(path, opts, method) {
 
 // ---------- uploads ----------
 export const MAX_UPLOAD = 95 * 1024 * 1024;
+const CHUNK = 20 * 1024 * 1024;
 export async function uploadMedia(file, onProgress) {
   if (file.size > MAX_UPLOAD) throw err('Zu groß (max. ca. 95 MB). Bitte kürzer oder in 1080p exportieren.');
   const safe = (file.name || 'upload').normalize('NFKD').replace(/[^\w.-]+/g, '_').slice(-80);
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
   const name = `${stamp}-${Math.random().toString(16).slice(2, 6)}-${safe}`;
-  await gh.createFile(`inbox/${name}`, file, 'App: Upload', onProgress);
+  // GitHub refuses single files above ~40 MB, so larger videos go up in parts;
+  // the studio puts them back together (inbox/<name>.part-001-of-003).
+  const parts = Math.max(1, Math.ceil(file.size / CHUNK));
+  if (parts === 1) { await gh.createFile(`inbox/${name}`, file, 'App: Upload', onProgress); return name; }
+  const pad = (n) => String(n).padStart(3, '0');
+  for (let i = 0; i < parts; i++) {
+    const piece = file.slice(i * CHUNK, Math.min(file.size, (i + 1) * CHUNK));
+    await gh.createFile(`inbox/${name}.part-${pad(i + 1)}-of-${pad(parts)}`, piece, `App: Upload (Teil ${i + 1}/${parts})`, (p) => onProgress?.((i + p) / parts));
+  }
   return name;
 }
 

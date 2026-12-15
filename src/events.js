@@ -39,7 +39,24 @@ export async function importInbox() {
     } catch { /* ignore broken file */ }
     await fsp.rm(path.join(dir, f), { force: true });
   }
+  // large app uploads arrive in parts: <name>.part-001-of-003 … join them once all are there
+  const PART = /^(.*)\.part-(\d{3})-of-(\d{3})$/;
+  const groups = new Map();
   for (const f of await list(dir)) {
+    const m = f.match(PART);
+    if (!m) continue;
+    if (!groups.has(m[1])) groups.set(m[1], { total: Number(m[3]), parts: [] });
+    groups.get(m[1]).parts.push(f);
+  }
+  for (const [name, g] of groups) {
+    if (g.parts.length < g.total) continue; // still uploading – next run
+    const target = path.join(dir, name);
+    await fsp.rm(target, { force: true });
+    for (const part of g.parts.sort()) await fsp.appendFile(target, await fsp.readFile(path.join(dir, part)));
+    for (const part of g.parts) await fsp.rm(path.join(dir, part), { force: true });
+  }
+  for (const f of await list(dir)) {
+    if (PART.test(f)) continue;
     const file = path.join(dir, f);
     const name = f.replace(/^\d{8,}[-_]([0-9a-f]{4}-)?/, '');
     try {
